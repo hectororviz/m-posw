@@ -1321,6 +1321,9 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
   const [form, setForm] = useState({ precioPuerta: '', corte: '', cupoMax: '', descripcion: '', lugar: '', ventaWebActiva: false, ventaWebDebug: false });
   const [loadedFor, setLoadedFor] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [cform, setCform] = useState({ titulo: '', fecha: todayISO(), lugar: '', precio: '', precioPuerta: '', corte: '', cupoMax: '300', descripcion: '', ventaWebActiva: true, ventaWebDebug: true });
   const err = (e: unknown) => pushToast(normalizeApiError(e), 'error');
 
   if (sel && loadedFor !== sel.id) {
@@ -1335,6 +1338,9 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
       ventaWebDebug: !!(sel as { ventaWebDebug?: boolean }).ventaWebDebug,
     });
   }
+
+  // La landing publica toma la primera con venta web activa: avisar si hay otra
+  const otraActiva = (eventos ?? []).find((e) => e.ventaWebActiva && e.id !== sel?.id) ?? null;
 
   const save = async () => {
     if (!sel) return;
@@ -1354,16 +1360,57 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
     } catch (e) { err(e); } finally { setSaving(false); }
   };
 
-  if (!sel) return <p style={{ color: 'var(--color-text-muted)' }}>Creá primero un evento especial en Calendario.</p>;
+  const create = async () => {
+    if (!cform.titulo.trim() || !cform.fecha || !cform.precio) {
+      pushToast('Completá título, fecha y precio anticipada', 'error');
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await apiClient.post('/entradas/eventos', {
+        titulo: cform.titulo.trim().slice(0, 32),
+        fecha: cform.fecha,
+        precio: Number(cform.precio),
+        precioPuerta: cform.precioPuerta !== '' ? Number(cform.precioPuerta) : undefined,
+        corteAnticipadaAt: cform.corte || undefined,
+        cupoMax: cform.cupoMax !== '' ? Number(cform.cupoMax) : undefined,
+        descripcion: cform.descripcion || undefined,
+        lugar: cform.lugar || undefined,
+        ventaWebActiva: cform.ventaWebActiva,
+        ventaWebDebug: cform.ventaWebDebug,
+      });
+      pushToast(`Fiesta "${cform.titulo.trim().slice(0, 32)}" creada`, 'success');
+      setSelId(res.data.id);
+      setLoadedFor('');
+      setShowCreate(false);
+      setCform({ titulo: '', fecha: todayISO(), lugar: '', precio: '', precioPuerta: '', corte: '', cupoMax: '300', descripcion: '', ventaWebActiva: true, ventaWebDebug: true });
+      invalidate();
+    } catch (e) { err(e); } finally { setCreating(false); }
+  };
+
+  if (!sel) return (
+    <div className="admin-page" style={{ display: 'grid', gap: '1rem', maxWidth: 640 }}>
+      <p style={{ color: 'var(--color-text-muted)' }}>Todavía no hay fiestas. Creá la primera:</p>
+      {canWrite && <div><button type="button" className="btn-primary btn-sm" onClick={() => setShowCreate(true)}><Plus size={14} /> Nueva fiesta</button></div>}
+      {showCreate && canWrite && <FiestaCreateModal cform={cform} setCform={setCform} creating={creating} onClose={() => setShowCreate(false)} onCreate={create} />}
+    </div>
+  );
   const vendidos = summary?.totalEntradas ?? 0;
 
   return (
     <div className="admin-page" style={{ display: 'grid', gap: '1rem', maxWidth: 640 }}>
       <div className="settings-field">
         <label>Evento fiesta</label>
-        <select value={sel.id} onChange={(e) => setSelId(e.target.value)}>
-          {(eventos ?? []).map((e) => <option key={e.id} value={e.id}>★ {e.titulo} · ${e.precio}</option>)}
-        </select>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <select value={sel.id} onChange={(e) => setSelId(e.target.value)} style={{ flex: 1 }}>
+            {(eventos ?? []).map((e) => <option key={e.id} value={e.id}>★ {e.titulo} · ${e.precio}</option>)}
+          </select>
+          {canWrite && (
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setShowCreate(true)} title="Nueva fiesta" style={{ whiteSpace: 'nowrap' }}>
+              <Plus size={14} /> Nueva
+            </button>
+          )}
+        </div>
       </div>
       <div style={{ background: 'var(--color-surface-alt)', borderRadius: 8, padding: '0.75rem 1rem' }}>
         <strong>{sel.titulo}</strong> · anticipada ${sel.precio} · vendidos: {vendidos}{sel.cupoMax ? ` / ${sel.cupoMax}` : ''}
@@ -1391,6 +1438,11 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
           <span className="toggle-switch-track" />
           Venta web activa
         </label>
+        {form.ventaWebActiva && otraActiva && (
+          <small style={{ color: 'var(--color-warning-text, #b45309)' }}>
+            Ojo: ★ {otraActiva.titulo} también tiene venta web activa. La landing publica la primera que encuentre.
+          </small>
+        )}
       </div>
       <div className="settings-field">
         <label className="toggle-switch">
@@ -1400,9 +1452,84 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
         </label>
       </div>
       {canWrite && <button type="button" className="btn-primary btn-sm" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar fiesta'}</button>}
+      {showCreate && canWrite && <FiestaCreateModal cform={cform} setCform={setCform} creating={creating} onClose={() => setShowCreate(false)} onCreate={create} />}
     </div>
   );
 };
+
+type FiestaCreateForm = {
+  titulo: string; fecha: string; lugar: string; precio: string; precioPuerta: string;
+  corte: string; cupoMax: string; descripcion: string; ventaWebActiva: boolean; ventaWebDebug: boolean;
+};
+
+const FiestaCreateModal: React.FC<{
+  cform: FiestaCreateForm;
+  setCform: (f: FiestaCreateForm) => void;
+  creating: boolean;
+  onClose: () => void;
+  onCreate: () => void;
+}> = ({ cform, setCform, creating, onClose, onCreate }) => (
+  <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
+      <div className="modal-header">
+        <h3>Nueva fiesta</h3>
+        <button className="icon-button" onClick={onClose}><X size={16} /></button>
+      </div>
+      <div className="modal-body">
+        <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginTop: 0 }}>
+          Se crea el evento especial y queda configurado para venta web y puerta en un solo paso. Aparece en Calendario como ★.
+        </p>
+        <div style={{ display: 'grid', gap: '0.75rem' }}>
+          <div className="settings-field"><label>Título (máx. 32) *</label>
+            <input value={cform.titulo} maxLength={32} onChange={(e) => setCform({ ...cform, titulo: e.target.value })} placeholder="Fiesta Fin de Año" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="settings-field"><label>Fecha *</label>
+              <input type="date" value={cform.fecha} onChange={(e) => setCform({ ...cform, fecha: e.target.value })} />
+            </div>
+            <div className="settings-field"><label>Lugar</label>
+              <input value={cform.lugar} maxLength={120} onChange={(e) => setCform({ ...cform, lugar: e.target.value })} placeholder="Salón principal" />
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="settings-field"><label>Precio anticipada ($) *</label>
+              <input value={cform.precio} onChange={(e) => setCform({ ...cform, precio: e.target.value })} placeholder="5000" inputMode="decimal" />
+            </div>
+            <div className="settings-field"><label>Precio en puerta ($)</label>
+              <input value={cform.precioPuerta} onChange={(e) => setCform({ ...cform, precioPuerta: e.target.value })} placeholder="8000" inputMode="decimal" />
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div className="settings-field"><label>Corte anticipada</label>
+              <input type="datetime-local" value={cform.corte} onChange={(e) => setCform({ ...cform, corte: e.target.value })} />
+            </div>
+            <div className="settings-field"><label>Cupo (vacío = sin límite)</label>
+              <input value={cform.cupoMax} onChange={(e) => setCform({ ...cform, cupoMax: e.target.value })} placeholder="300" inputMode="numeric" />
+            </div>
+          </div>
+          <div className="settings-field"><label>Descripción / info para la landing</label>
+            <textarea value={cform.descripcion} onChange={(e) => setCform({ ...cform, descripcion: e.target.value })} rows={2} maxLength={500} />
+          </div>
+          <div className="settings-field">
+            <label className="toggle-switch">
+              <input type="checkbox" checked={cform.ventaWebActiva} onChange={(e) => setCform({ ...cform, ventaWebActiva: e.target.checked })} />
+              <span className="toggle-switch-track" />
+              Venta web activa
+            </label>
+          </div>
+          <div className="settings-field">
+            <label className="toggle-switch">
+              <input type="checkbox" checked={cform.ventaWebDebug} onChange={(e) => setCform({ ...cform, ventaWebDebug: e.target.checked })} />
+              <span className="toggle-switch-track" />
+              Modo prueba (sin Mercado Pago)
+            </label>
+          </div>
+          <button type="button" className="btn-primary btn-sm" onClick={onCreate} disabled={creating}>{creating ? 'Creando...' : 'Crear fiesta'}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+);
 
 // ── Configuración ────────────────────────────────────────────
 // Dispositivos y MP por terminal viven en /admin/dispositivos (Sistema).
