@@ -179,6 +179,10 @@
   gap: 0.75rem;
 }
 
+.pe-stepper-row--center {
+  justify-content: center;
+}
+
 .pub-entradas-stepper {
   display: flex;
   align-items: center;
@@ -495,7 +499,7 @@
 .pe-ticket-actions {
   display: flex;
   gap: 0.25rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
 }
 
@@ -565,6 +569,11 @@
   padding: 0.7rem 0.5rem;
   text-decoration: none;
   background: transparent;
+}
+
+.pe-wa--block {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 /* ── Mis entradas: modos + navegación ────────────────────────── */

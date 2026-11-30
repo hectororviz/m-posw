@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarDays,
-  Copy,
   CreditCard,
   Download,
   Loader2,
@@ -235,9 +234,10 @@ export const PublicEntradasPage: React.FC = () => {
   };
 
   const brand = useMemo(() => {
-    const name = status?.storeName || 'Entradas';
+    // El encabezado muestra el club (variable, no hardcodeado)
+    const name = status?.clubName || status?.storeName || 'Entradas';
     const logo = status?.logoUrl ? buildImageUrl(status.logoUrl) : undefined;
-    return { name, club: status?.clubName || '', logo };
+    return { name, logo };
   }, [status]);
 
   const printEntries: FiestaEntry[] =
@@ -269,7 +269,6 @@ export const PublicEntradasPage: React.FC = () => {
           )}
           <div>
             <p className="pe-club">{brand.name}</p>
-            {brand.club && <p className="pe-sub">{brand.club}</p>}
           </div>
           {evento?.debug && <span className="pe-pill">Prueba · sin cobro</span>}
         </header>
@@ -322,15 +321,22 @@ export const PublicEntradasPage: React.FC = () => {
 
             <section aria-label="Cantidad de entradas">
               <h2 className="pe-h2">Cantidad de entradas</h2>
-              <div className="pe-stepper-row">
+              <div className="pe-stepper-row pe-stepper-row--center">
                 <div className="pub-entradas-stepper" role="group" aria-label="Cantidad de entradas">
                   <button type="button" onClick={() => setCant(cantidad - 1)} disabled={cantidad <= 1} aria-label="Quitar una entrada"><Minus size={20} aria-hidden="true" /></button>
                   <strong aria-live="polite">{cantidad} {cantidad === 1 ? 'entrada' : 'entradas'}</strong>
                   <button type="button" onClick={() => setCant(cantidad + 1)} disabled={cantidad >= maxCant} aria-label="Agregar una entrada"><Plus size={20} aria-hidden="true" /></button>
                 </div>
-                <span className="pub-entradas-total">{formatPrice(precioUnit * cantidad)}</span>
               </div>
               <p className="pe-micro">Cada entrada es válida para el ingreso de una persona.</p>
+            </section>
+
+            <section className="pe-summary" aria-label="Resumen de compra">
+              <div className="pe-sum-row"><span>{cantidad} {cantidad === 1 ? 'entrada' : 'entradas'} × {formatPrice(precioUnit)}</span><span>{formatPrice(precioUnit * cantidad)}</span></div>
+              {ahorroUnit > 0 && (
+                <div className="pe-sum-row pe-sum-save"><span>Ahorro total vs. puerta</span><span>−{formatPrice(ahorroUnit * cantidad)}</span></div>
+              )}
+              <div className="pe-sum-row pe-sum-total"><span>Total a pagar</span><span>{formatPrice(precioUnit * cantidad)}</span></div>
             </section>
 
             <section aria-label="Datos del comprador">
@@ -364,14 +370,6 @@ export const PublicEntradasPage: React.FC = () => {
                   {celuError && <p className="pe-field-err" id="pe-celu-err" role="alert">{celuError}</p>}
                 </div>
               </div>
-            </section>
-
-            <section className="pe-summary" aria-label="Resumen de compra">
-              <div className="pe-sum-row"><span>{cantidad} {cantidad === 1 ? 'entrada' : 'entradas'} × {formatPrice(precioUnit)}</span><span>{formatPrice(precioUnit * cantidad)}</span></div>
-              {ahorroUnit > 0 && (
-                <div className="pe-sum-row pe-sum-save"><span>Ahorro total vs. puerta</span><span>−{formatPrice(ahorroUnit * cantidad)}</span></div>
-              )}
-              <div className="pe-sum-row pe-sum-total"><span>Total a pagar</span><span>{formatPrice(precioUnit * cantidad)}</span></div>
             </section>
 
             {buyError && <p className="error-text" role="alert">{buyError}</p>}
@@ -482,12 +480,9 @@ const OrderResult: React.FC<{
           >
             <Download size={19} aria-hidden="true" /> {single ? 'Descargar entrada en PDF' : 'Descargar todas las entradas en PDF'}
           </button>
-          <div className="pe-actions-sec">
-            <a className="pe-wa" href={waOrderHref} target="_blank" rel="noreferrer">
-              <Smartphone size={17} aria-hidden="true" /> Enviar por WhatsApp
-            </a>
-            <CopyLink url={orderUrl} />
-          </div>
+          <a className="pe-wa pe-wa--block" href={waOrderHref} target="_blank" rel="noreferrer">
+            <Smartphone size={17} aria-hidden="true" /> Enviar por WhatsApp
+          </a>
         </div>
 
         {!single && (
@@ -663,31 +658,6 @@ const TicketCard: React.FC<{
         </div>
       </div>
     </article>
-  );
-};
-
-const CopyLink: React.FC<{ url: string }> = ({ url }) => {
-  const [ok, setOk] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = url;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch { /* noop */ }
-      ta.remove();
-    }
-    setOk(true);
-    window.setTimeout(() => setOk(false), 2500);
-  };
-  return (
-    <button type="button" className="pe-copy" onClick={copy} aria-live="polite">
-      <Copy size={17} aria-hidden="true" /> {ok ? 'Enlace copiado correctamente' : 'Copiar enlace de mis entradas'}
-    </button>
   );
 };
 
