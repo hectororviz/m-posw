@@ -28,23 +28,34 @@ function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+// Las fechas puras (YYYY-MM-DD, ej. EntradaEvento.fecha) llegaban como
+// medianoche UTC y en Argentina (UTC-3) mostraban el día anterior.
+// Se parsean como mediodía local para que el día nunca se corra.
+function parseLocal(value: string | number | Date): Date {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, d] = value.split('-').map(Number);
+    return new Date(y, m - 1, d, 12, 0, 0);
+  }
+  return value instanceof Date ? value : new Date(value);
+}
+
 export function formatDate(value: string | number | Date | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—';
-  const d = value instanceof Date ? value : new Date(value);
+  const d = parseLocal(value);
   if (Number.isNaN(d.getTime())) return '—';
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
 export function formatDateLong(value: string | number | Date | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—';
-  const d = value instanceof Date ? value : new Date(value);
+  const d = parseLocal(value);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 export function formatDateTime(value: string | number | Date | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—';
-  const d = value instanceof Date ? value : new Date(value);
+  const d = parseLocal(value);
   if (Number.isNaN(d.getTime())) return '—';
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }

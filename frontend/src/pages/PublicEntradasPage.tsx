@@ -66,7 +66,10 @@ function formatPrice(value: string | number): string {
 
 function formatFecha(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    // Fecha pura (YYYY-MM-DD) como mediodía local: evita que UTC-3 muestre el día anterior
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : new Date(iso);
+    return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
   } catch {
     return iso.slice(0, 10);
   }

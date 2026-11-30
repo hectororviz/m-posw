@@ -69,7 +69,9 @@ export class EntradasPublicService {
     if (evento.corteAnticipadaAt && now > evento.corteAnticipadaAt) {
       return { available: false as const, reason: 'CORTE_ALCANZADO' as const, ...base, evento: this.toPublic(evento, 0, 0) };
     }
-    if (!(evento.ventanaDesde <= now && now <= evento.ventanaHasta)) {
+    // La preventa web vive antes de la ventana (la ventana rige terminal/puerta
+    // el día del evento): publicada + activa vende hasta el corte o el fin del evento.
+    if (now > evento.ventanaHasta) {
       return { available: false as const, reason: 'NO_FIESTA' as const, ...base };
     }
     if (!full?.mpLinked || !full?.mpAccessToken) {
