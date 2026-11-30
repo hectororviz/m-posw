@@ -214,6 +214,8 @@ const fixtureEstado = (f: EntradaFixture, now: number): FixtureEstado => {
   return 'JUGADO';
 };
 
+const fmtHora = (iso: string): string => formatDateTime(iso).slice(11);
+
 const toLocalInput = (iso: string) => {
   const d = new Date(iso);
   const p = (n: number) => String(n).padStart(2, '0');
@@ -362,36 +364,6 @@ const CalendarioTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
     } catch (e) { err(e); }
   };
 
-  const [pendingPublish, setPendingPublish] = useState<EntradaEvento | null>(null);
-  const [publishing, setPublishing] = useState(false);
-
-  const doPublish = async (e: EntradaEvento, value: boolean) => {
-    setPublishing(true);
-    try {
-      await apiClient.patch(`/entradas/eventos/${e.id}`, { ventaWebActiva: value });
-      pushToast(value ? `★ ${e.titulo} publicada en /entradas` : 'Fiesta despublicada', 'success');
-      setPendingPublish(null);
-      invalidate();
-    } catch (e) { err(e); } finally { setPublishing(false); }
-  };
-
-  const askPublish = (e: EntradaEvento) => {
-    if (!e.activo) {
-      pushToast('Activá el evento antes de publicarlo', 'error');
-      return;
-    }
-    if (e.ventaWebActiva) {
-      void doPublish(e, false);
-      return;
-    }
-    const otra = (eventos ?? []).find((o) => o.ventaWebActiva && o.id !== e.id);
-    if (otra) {
-      setPendingPublish(e);
-      return;
-    }
-    void doPublish(e, true);
-  };
-
   return (
     <div className="admin-page">
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
@@ -401,14 +373,12 @@ const CalendarioTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
       <div className="sales-table-wrapper" style={{ marginBottom: '1rem' }}>
         <div className="sales-table">
           <div className="sales-table-head">
-            <span className="col-date" style={{ flex: '0 0 90px' }}>Fecha</span>
-            <span className="col-method" style={{ flex: '0 0 70px' }}>Tipo</span>
+            <span className="col-date" style={{ flex: '0 0 130px' }}>Fecha</span>
+            <span className="col-method" style={{ flex: '0 0 90px' }}>Tipo</span>
             <span className="col-user" style={{ flex: 2 }}>Partido / Evento</span>
-            <span className="col-method" style={{ flex: '0 0 70px' }}>Precio</span>
-            <span className="col-method" style={{ flex: '0 0 90px' }}>Estado</span>
-            <span className="col-method" style={{ flex: '0 0 60px', textAlign: 'center' }} title="Activo: visible y vendible">Activo</span>
-            <span className="col-method" style={{ flex: '0 0 60px', textAlign: 'center' }} title="Publicado: se vende en /entradas">Web</span>
-            {canWrite && <span className="col-action" style={{ flex: '0 0 100px', textAlign: 'right' }}></span>}
+            <span className="col-date" style={{ flex: '0 0 150px' }}>Horario</span>
+            <span className="col-method" style={{ flex: '0 0 110px' }}>Estado</span>
+            {canWrite && <span className="col-action" style={{ flex: '0 0 120px', textAlign: 'right' }}></span>}
           </div>
           {isLoading || isLoadingEventos ? (
             <div className="sales-table-row"><span style={{ padding: '1rem', color: 'var(--color-text-muted)' }}>Cargando...</span></div>
@@ -420,38 +390,27 @@ const CalendarioTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
               const jugado = estado === 'JUGADO';
               return (
                 <div key={item.key} className="sales-table-row" style={jugado ? { opacity: 0.55 } : undefined}>
-                  <span className="col-date" style={{ flex: '0 0 90px' }}>{fmtFecha(item.fecha)}</span>
-                  <span className="col-method" style={{ flex: '0 0 70px' }}>{item.kind === 'ESPECIAL' ? '★ Fiesta' : 'Partido'}</span>
-                  <span className="col-user" style={{ flex: 2, fontWeight: 500 }}>{item.titulo}</span>
-                  <span className="col-method" style={{ flex: '0 0 70px' }}>{item.subtitulo}</span>
-                  <span className="col-method" style={{ flex: '0 0 90px' }}><FixtureBadge estado={estado} /></span>
-                  <span className="col-method" style={{ flex: '0 0 60px', textAlign: 'center' }}>
-                    {item.kind === 'ESPECIAL' ? (
-                      <button className="btn-ghost" disabled={jugado || !canWrite} onClick={() => toggleActiveEvento(item.raw as EntradaEvento)} title={item.activo ? 'Desactivar' : 'Activar'} style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem', color: item.activo ? 'var(--color-success-text, #15803d)' : undefined }}>
-                        {item.activo ? <Eye size={14} /> : <EyeOff size={14} />}
-                      </button>
-                    ) : (
-                      <button className="btn-ghost" disabled={jugado || !canWrite} onClick={() => toggleActive(item.raw as EntradaFixture)} title={item.activo ? 'Desactivar' : 'Activar'} style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem' }}>
-                        {item.activo ? <Eye size={14} /> : <EyeOff size={14} />}
-                      </button>
+                  <span className="col-date" style={{ flex: '0 0 130px' }}>{fmtFecha(item.fecha)}</span>
+                  <span className="col-method" style={{ flex: '0 0 90px' }}>{item.kind === 'ESPECIAL' ? '★ Fiesta' : 'Partido'}</span>
+                  <span className="col-user" style={{ flex: 2, fontWeight: 500 }}>
+                    {item.titulo} <small style={{ color: 'var(--color-text-muted)' }}>({item.subtitulo})</small>
+                    {item.kind === 'ESPECIAL' && (
+                      <>
+                        {' '}{item.activo
+                          ? <span className="badge badge-success">Activa</span>
+                          : <span className="badge badge-neutral">Inactiva</span>}
+                        {' '}{(item.raw as EntradaEvento).ventaWebActiva
+                          ? <span className="badge badge-info">Publicada</span>
+                          : null}
+                      </>
                     )}
                   </span>
-                  <span className="col-method" style={{ flex: '0 0 60px', textAlign: 'center' }}>
-                    {item.kind === 'ESPECIAL' ? (
-                      <button
-                        className="btn-ghost"
-                        disabled={jugado || !canWrite || !item.activo}
-                        onClick={() => askPublish(item.raw as EntradaEvento)}
-                        title={!item.activo ? 'Activá el evento para publicar' : (item.raw as EntradaEvento).ventaWebActiva ? 'Despublicar de /entradas' : 'Publicar en /entradas (despublica la anterior)'}
-                        style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem', color: (item.raw as EntradaEvento).ventaWebActiva ? 'var(--accent-color, #0ea5e9)' : undefined }}
-                      >
-                        <Globe size={14} />
-                      </button>
-                    ) : <span style={{ color: 'var(--color-text-faint)' }}>—</span>}
-                  </span>
+                  <span className="col-date" style={{ flex: '0 0 150px' }}>{fmtHora(item.ventanaDesde)} → {fmtHora(item.ventanaHasta)}</span>
+                  <span className="col-method" style={{ flex: '0 0 110px' }}><FixtureBadge estado={estado} /></span>
                   {canWrite && (
-                    <span className="col-action" style={{ flex: '0 0 100px', textAlign: 'right', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.25rem' }}>
+                    <span className="col-action" style={{ flex: '0 0 120px', textAlign: 'right', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.25rem' }}>
                       <button className="btn-ghost" disabled={jugado} onClick={() => item.kind === 'PARTIDO' ? openEdit(item.raw as EntradaFixture) : openEditEvento(item.raw as EntradaEvento)} title="Editar" style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem' }}><Pencil size={14} /></button>
+                      <button className="btn-ghost" disabled={jugado} onClick={() => item.kind === 'PARTIDO' ? toggleActive(item.raw as EntradaFixture) : toggleActiveEvento(item.raw as EntradaEvento)} title={item.activo ? 'Desactivar' : 'Activar'} style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem' }}>{item.activo ? <EyeOff size={14} /> : <Eye size={14} />}</button>
                       <button className="btn-ghost" onClick={() => item.kind === 'PARTIDO' ? setDeleteTarget(item.raw as EntradaFixture) : setDeleteEventoTarget(item.raw as EntradaEvento)} title="Eliminar" style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem', color: 'var(--color-danger)' }}><Trash2 size={14} /></button>
                     </span>
                   )}
@@ -611,16 +570,6 @@ const CalendarioTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
               setDeleteEventoTarget(null);
             } catch (e) { err(e); } finally { setDeleting(false); }
           }}
-        />
-      )}
-      {pendingPublish && (
-        <ConfirmDialog
-          title="Publicar fiesta"
-          message={`Se publicará "★ ${pendingPublish.titulo}" en /entradas y se despublicará "${((eventos ?? []).find((o) => o.ventaWebActiva && o.id !== pendingPublish.id)?.titulo ?? '')}". Solo una fiesta publicada por vez.`}
-          confirmLabel="Publicar"
-          busy={publishing}
-          onCancel={() => { if (!publishing) setPendingPublish(null); }}
-          onConfirm={() => doPublish(pendingPublish, true)}
         />
       )}
     </div>
@@ -1388,6 +1337,9 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [cform, setCform] = useState({ titulo: '', fecha: todayISO(), lugar: '', precio: '', precioPuerta: '', corte: '', cupoMax: '300', descripcion: '', ventaWebActiva: true, ventaWebDebug: true });
+  const [pendingPublish, setPendingPublish] = useState<EntradaEvento | null>(null);
+  const [pendingFullSave, setPendingFullSave] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const err = (e: unknown) => pushToast(normalizeApiError(e), 'error');
 
   if (sel && loadedFor !== sel.id) {
@@ -1406,9 +1358,55 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
   // La landing publica toma la primera con venta web activa: avisar si hay otra
   const otraActiva = (eventos ?? []).find((e) => e.ventaWebActiva && e.id !== sel?.id) ?? null;
 
+  const toggleActiveFiesta = async (e: EntradaEvento) => {
+    try {
+      await apiClient.patch(`/entradas/eventos/${e.id}`, { activo: !e.activo });
+      if (e.activo && e.ventaWebActiva) pushToast('Fiesta desactivada y despublicada de la web', 'success');
+      invalidate();
+    } catch (e2) { err(e2); }
+  };
+
+  const doPublish = async (e: EntradaEvento, value: boolean) => {
+    setPublishing(true);
+    try {
+      await apiClient.patch(`/entradas/eventos/${e.id}`, { ventaWebActiva: value });
+      pushToast(value ? `★ ${e.titulo} publicada en /entradas` : 'Fiesta despublicada', 'success');
+      setPendingPublish(null);
+      invalidate();
+    } catch (e2) { err(e2); } finally { setPublishing(false); }
+  };
+
+  const askPublish = (e: EntradaEvento) => {
+    if (!e.activo) {
+      pushToast('Activá la fiesta antes de publicarla', 'error');
+      return;
+    }
+    if (e.ventaWebActiva) {
+      void doPublish(e, false);
+      return;
+    }
+    const otra = (eventos ?? []).find((o) => o.ventaWebActiva && o.id !== e.id);
+    if (otra) {
+      setPendingPublish(e);
+      return;
+    }
+    void doPublish(e, true);
+  };
+
   const save = async () => {
     if (!sel) return;
+    // Publicar desde el detalle con otra publicada → confirmar (igual que el toggle)
+    if (form.ventaWebActiva && !sel.ventaWebActiva && otraActiva) {
+      setPendingFullSave(true);
+      return;
+    }
+    await performSave();
+  };
+
+  const performSave = async () => {
+    if (!sel) return;
     setSaving(true);
+    setPendingFullSave(false);
     try {
       await apiClient.patch(`/entradas/eventos/${sel.id}`, {
         precioPuerta: form.precioPuerta !== '' ? Number(form.precioPuerta) : undefined,
@@ -1420,6 +1418,7 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
         ventaWebDebug: form.ventaWebDebug,
       });
       pushToast('Fiesta actualizada', 'success');
+      if (form.ventaWebActiva && otraActiva) pushToast(`Se despublicó "★ ${otraActiva.titulo}" (una sola publicada por vez)`, 'success');
       invalidate();
     } catch (e) { err(e); } finally { setSaving(false); }
   };
@@ -1464,23 +1463,74 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
   const vendidos = summary?.totalEntradas ?? 0;
 
   return (
-    <div className="admin-page" style={{ display: 'grid', gap: '1rem', maxWidth: 640 }}>
-      <div className="settings-field">
-        <label>Evento fiesta</label>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <select value={sel.id} onChange={(e) => setSelId(e.target.value)} style={{ flex: 1 }}>
-            {(eventos ?? []).map((e) => <option key={e.id} value={e.id}>★ {e.titulo} · ${e.precio}</option>)}
-          </select>
-          {canWrite && (
-            <button type="button" className="btn-ghost btn-sm" onClick={() => setShowCreate(true)} title="Nueva fiesta" style={{ whiteSpace: 'nowrap' }}>
-              <Plus size={14} /> Nueva
-            </button>
-          )}
+    <div className="admin-page" style={{ display: 'grid', gap: '1rem', maxWidth: 720 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <h3 style={{ margin: 0 }}>Fiestas</h3>
+        {canWrite && (
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setShowCreate(true)} title="Nueva fiesta" style={{ whiteSpace: 'nowrap' }}>
+            <Plus size={14} /> Nueva
+          </button>
+        )}
+      </div>
+
+      <div className="sales-table-wrapper">
+        <div className="sales-table">
+          <div className="sales-table-head">
+            <span className="col-user" style={{ flex: 2 }}>Título</span>
+            <span className="col-date" style={{ flex: '0 0 80px' }}>Fecha</span>
+            <span className="col-total" style={{ flex: '0 0 80px' }}>Anticip.</span>
+            <span className="col-total" style={{ flex: '0 0 80px' }}>Puerta</span>
+            <span className="col-method" style={{ flex: '0 0 56px', textAlign: 'center' }} title="Activo: visible y vendible">Activo</span>
+            <span className="col-method" style={{ flex: '0 0 56px', textAlign: 'center' }} title="Publicado: se vende en /entradas">Web</span>
+          </div>
+          {(eventos ?? []).map((e) => (
+            <div
+              key={e.id}
+              className="sales-table-row"
+              onClick={() => setSelId(e.id)}
+              style={{
+                cursor: 'pointer',
+                background: e.id === sel.id ? 'var(--color-surface-alt)' : undefined,
+                opacity: e.activo ? undefined : 0.6,
+              }}
+              title="Ver detalle"
+            >
+              <span className="col-user" style={{ flex: 2, fontWeight: 500 }}>★ {e.titulo}</span>
+              <span className="col-date" style={{ flex: '0 0 80px' }}>{fmtFecha(e.fecha)}</span>
+              <span className="col-total" style={{ flex: '0 0 80px' }}>${e.precio}</span>
+              <span className="col-total" style={{ flex: '0 0 80px' }}>{e.precioPuerta ? `$${e.precioPuerta}` : '—'}</span>
+              <span className="col-method" style={{ flex: '0 0 56px', textAlign: 'center' }}>
+                <button
+                  className="btn-ghost" disabled={!canWrite}
+                  onClick={(ev) => { ev.stopPropagation(); void toggleActiveFiesta(e); }}
+                  title={e.activo ? 'Desactivar' : 'Activar'}
+                  style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem', color: e.activo ? 'var(--color-success-text, #15803d)' : undefined }}
+                >
+                  {e.activo ? <Eye size={14} /> : <EyeOff size={14} />}
+                </button>
+              </span>
+              <span className="col-method" style={{ flex: '0 0 56px', textAlign: 'center' }}>
+                <button
+                  className="btn-ghost" disabled={!canWrite || !e.activo}
+                  onClick={(ev) => { ev.stopPropagation(); askPublish(e); }}
+                  title={!e.activo ? 'Activá la fiesta para publicar' : e.ventaWebActiva ? 'Despublicar de /entradas' : 'Publicar en /entradas (despublica la anterior)'}
+                  style={{ padding: '0.3rem 0.4rem', fontSize: '0.8rem', color: e.ventaWebActiva ? 'var(--accent-color, #0ea5e9)' : undefined }}
+                >
+                  <Globe size={14} />
+                </button>
+              </span>
+            </div>
+          ))}
         </div>
       </div>
+
       <div style={{ background: 'var(--color-surface-alt)', borderRadius: 8, padding: '0.75rem 1rem' }}>
         <strong>{sel.titulo}</strong> · anticipada ${sel.precio} · vendidos: {vendidos}{sel.cupoMax ? ` / ${sel.cupoMax}` : ''}
-        <br /><small>Link público (a activar): <code>/entradas</code> · Puerta: <code>/entradas/puerta</code> (permiso ENTRADAS READ + home puerta)</small>
+        {' '}{sel.activo
+          ? <span className="badge badge-success">Activa</span>
+          : <span className="badge badge-neutral">Inactiva</span>}
+        {' '}{sel.ventaWebActiva ? <span className="badge badge-info">Publicada en /entradas</span> : null}
+        <br /><small>Puerta: <code>/entradas/puerta</code> (permiso ENTRADAS READ + home puerta)</small>
       </div>
       <div className="settings-field"><label>Precio anticipada ($)</label><input value={String(sel.precio)} disabled title="Se edita en Calendario" /></div>
       <div className="settings-field"><label>Precio en puerta ($)</label>
@@ -1500,9 +1550,9 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
       </div>
       <div className="settings-field">
         <label className="toggle-switch">
-          <input type="checkbox" checked={form.ventaWebActiva} onChange={(e) => setForm({ ...form, ventaWebActiva: e.target.checked })} disabled={!canWrite} />
+          <input type="checkbox" checked={form.ventaWebActiva} onChange={(e) => setForm({ ...form, ventaWebActiva: e.target.checked })} disabled={!canWrite || !sel.activo} />
           <span className="toggle-switch-track" />
-          Venta web activa
+          Venta web activa {!sel.activo ? '(requiere fiesta activa)' : ''}
         </label>
         {form.ventaWebActiva && otraActiva && (
           <small style={{ color: 'var(--color-warning-text, #b45309)' }}>
@@ -1519,6 +1569,26 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
       </div>
       {canWrite && <button type="button" className="btn-primary btn-sm" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar fiesta'}</button>}
       {showCreate && canWrite && <FiestaCreateModal cform={cform} setCform={setCform} creating={creating} onClose={() => setShowCreate(false)} onCreate={create} />}
+      {pendingPublish && (
+        <ConfirmDialog
+          title="Publicar fiesta"
+          message={`Se publicará "★ ${pendingPublish.titulo}" en /entradas y se despublicará "${((eventos ?? []).find((o) => o.ventaWebActiva && o.id !== pendingPublish.id)?.titulo ?? '')}". Solo una fiesta publicada por vez.`}
+          confirmLabel="Publicar"
+          busy={publishing}
+          onCancel={() => { if (!publishing) setPendingPublish(null); }}
+          onConfirm={() => doPublish(pendingPublish, true)}
+        />
+      )}
+      {pendingFullSave && sel && (
+        <ConfirmDialog
+          title="Publicar fiesta"
+          message={`Se guardará "★ ${sel.titulo}", se publicará en /entradas y se despublicará "${otraActiva?.titulo ?? ''}". Solo una fiesta publicada por vez.`}
+          confirmLabel="Guardar y publicar"
+          busy={saving}
+          onCancel={() => { if (!saving) setPendingFullSave(false); }}
+          onConfirm={() => performSave()}
+        />
+      )}
     </div>
   );
 };
