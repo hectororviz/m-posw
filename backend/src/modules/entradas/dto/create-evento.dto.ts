@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsInt, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateEventoDto {
@@ -27,6 +27,41 @@ export class CreateEventoDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+
+  // Fiesta / venta web
+  @IsOptional()
+  @IsNumber()
+  @IsPositive()
+  @Type(() => Number)
+  precioPuerta?: number;
+
+  @IsOptional()
+  @IsDateString()
+  corteAnticipadaAt?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  cupoMax?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  descripcion?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  lugar?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  ventaWebActiva?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  ventaWebDebug?: boolean;
 }
 
 export class UpdateEventoDto {
@@ -52,4 +87,38 @@ export class UpdateEventoDto {
   @IsPositive()
   @Type(() => Number)
   precio?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @IsPositive()
+  @Type(() => Number)
+  precioPuerta?: number;
+
+  @IsOptional()
+  @IsDateString()
+  corteAnticipadaAt?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  cupoMax?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  descripcion?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  lugar?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  ventaWebActiva?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  ventaWebDebug?: boolean;
 }

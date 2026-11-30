@@ -6,6 +6,7 @@ import { MercadoPagoInstoreService } from '../sales/services/mercadopago-instore
 import { CreateIntentDto } from './dto/create-intent.dto';
 import { TICKET_TEMPLATE_DEFAULT_ID, TICKET_TEMPLATE_EVENTO_ID } from './ticket-template.const';
 import { makeBenefitCode } from './entradas-beneficios.service';
+import { makeAccessCode } from './entradas-acceso.service';
 import { resolveDeviceMpOrThrow } from './device-mp.helper';
 import type { EntradasDeviceContext } from './device.guard';
 
@@ -393,6 +394,16 @@ export class EntradasSalesService {
       return null;
     }
     if (sale.status === 'APPROVED') return sale;
+    // Guardar trazabilidad MP para búsqueda en puerta/lateral (nro operación)
+    if (input.paymentId || input.merchantOrderId) {
+      await this.prisma.ticketSale.update({
+        where: { id: sale.id },
+        data: {
+          ...(input.paymentId ? { mpPaymentId: input.paymentId } : {}),
+          ...(input.merchantOrderId ? { mpMerchantOrderId: input.merchantOrderId } : {}),
+        },
+      }).catch(() => undefined);
+    }
     if (input.status === 'APPROVED') {
       const approved = await this.approveSale(sale.id, input.paidAt ?? new Date(), {
         paymentId: input.paymentId,
@@ -490,6 +501,8 @@ export class EntradasSalesService {
       }
       const prefix = prefixFor(sale.sector);
       const codes = Array.from({ length: sale.cantidad }, () => (entradaBeneficio ? makeBenefitCode() : null));
+      // QR de ingreso: hash aleatorio corto por unidad (único uso en puerta)
+      const accessCodes = Array.from({ length: sale.cantidad }, () => makeAccessCode());
       const definedCodes = codes.filter((c): c is string => !!c);
       if (definedCodes.length > 0) {
         const existing = await tx.ticketUnit.findMany({
@@ -501,9 +514,23 @@ export class EntradasSalesService {
           if (codes[i] && taken.has(codes[i]!)) codes[i] = makeBenefitCode();
         }
       }
+      {
+        const existingAccess = await tx.ticketUnit.findMany({
+          where: { accessCode: { in: accessCodes } },
+          select: { accessCode: true },
+        });
+        const takenAccess = new Set(existingAccess.map((e) => e.accessCode));
+        for (let i = 0; i < accessCodes.length; i++) {
+          if (takenAccess.has(accessCodes[i]!)) accessCodes[i] = makeAccessCode();
+        }
+      }
       await tx.ticketUnit.createMany({
         data: Array.from({ length: sale.cantidad }, (_, i) => {
           const nro = startNro + i;
+          const titulares = Array.isArray((sale as unknown as { titulares?: unknown }).titulares)
+            ? ((sale as unknown as { titulares: Array<{ nombre?: string; dni?: string }> }).titulares)
+            : [];
+          const titular = titulares[i] ?? {};
           return {
             saleId: sale.id,
             fixtureId: sale.fixtureId,
@@ -511,6 +538,9 @@ export class EntradasSalesService {
             sector: sale.sector,
             nro,
             codigo: `${prefix}-${pad3(nro)}`,
+            accessCode: accessCodes[i],
+            titularNombre: (titular.nombre ?? '').toString().slice(0, 120) || null,
+            titularDni: (titular.dni ?? '').toString().slice(0, 20) || null,
             ...(entradaBeneficio
               ? {
                   beneficioId: entradaBeneficio.id,

@@ -1302,6 +1302,49 @@ export const consumirEntradaBeneficio = async (code: string) => {
   return response.data;
 };
 
+export interface EntradaAccesoResult {
+  code: string;
+  codigo: string;
+  titularNombre: string | null;
+  titularDni: string | null;
+  fixture: { id: string; torneo: string; rival: string; fecha: string } | null;
+  evento: { id: string; titulo: string; fecha: string } | null;
+  venta: { id: string; status: string };
+  consumido: boolean;
+  consumidoAt: string | null;
+  disponible: boolean;
+  motivoNoDisponible: string | null;
+}
+
+export interface EntradaAccesoBuscarItem {
+  code: string;
+  codigo: string;
+  titularNombre: string | null;
+  titularDni: string | null;
+  evento: { id: string; titulo: string } | null;
+  fixture: { id: string; torneo: string; rival: string } | null;
+  venta: { id: string; status: string };
+  consumido: boolean;
+  consumidoAt: string | null;
+}
+
+export const validarEntradaAcceso = async (code: string) => {
+  const response = await apiClient.get<EntradaAccesoResult>(
+    `/entradas/acceso/validar/${encodeURIComponent(code.trim())}`,
+  );
+  return response.data;
+};
+
+export const consumirEntradaAcceso = async (code: string) => {
+  const response = await apiClient.post(`/entradas/acceso/validar/${encodeURIComponent(code.trim())}/consumir`, {});
+  return response.data;
+};
+
+export const buscarEntradaAcceso = async (q: string) => {
+  const response = await apiClient.get<EntradaAccesoBuscarItem[]>(`/entradas/acceso/buscar?q=${encodeURIComponent(q)}`);
+  return response.data;
+};
+
 export const useWebhookRetries = (status?: string, enabled = true) =>
   useQuery({
     queryKey: ['webhook-retries', status ?? 'all'],

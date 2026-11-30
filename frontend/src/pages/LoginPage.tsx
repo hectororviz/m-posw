@@ -47,6 +47,11 @@ export const LoginPage: React.FC = () => {
 
       const homeModule = response.data.homeModule;
       if (homeModule) {
+        // homeModule puede ser ModuleKey o ruta directa (/entradas/puerta)
+        if (homeModule.startsWith('/')) {
+          navigate(homeModule, { replace: true });
+          return;
+        }
         const route = getModuleRoute(homeModule);
         if (route) {
           navigate(route, { replace: true });
@@ -134,6 +139,7 @@ function getModuleRoute(moduleKey: string): string | null {
     CONFIGURACION: '/admin/settings',
     NOTIFICACIONES: '/admin/notificaciones',
     ENTRADAS: '/admin/entradas',
+    ENTRADAS_PUERTA: '/entradas/puerta',
   };
   return map[moduleKey] ?? null;
 }
@@ -143,6 +149,7 @@ function getSmartphoneRoute(moduleKey: string): string | null {
     TESORERIA: '/admin/tesoreria/movimientos',
     POS: '/pos',
     VENTAS: '/admin/sales',
+    ENTRADAS_PUERTA: '/entradas/puerta',
   };
   return map[moduleKey] ?? null;
 }

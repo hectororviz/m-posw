@@ -26,7 +26,7 @@ import { Tabs } from '../components/ui/Tabs';
 import { useModuleAccess } from '../hooks/useModuleAccess';
 import { formatDate, formatDateTime, formatMoney } from '../utils/format';
 
-type TabId = 'ventas' | 'calendario' | 'abm' | 'beneficios' | 'diseno' | 'config';
+type TabId = 'ventas' | 'calendario' | 'abm' | 'beneficios' | 'diseno' | 'fiesta' | 'config';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'ventas', label: 'Ventas' },
@@ -34,6 +34,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'abm', label: 'ABM' },
   { id: 'beneficios', label: 'Beneficios' },
   { id: 'diseno', label: 'Diseño' },
+  { id: 'fiesta', label: 'Fiesta' },
   { id: 'config', label: 'Configuración' },
 ];
 
@@ -47,7 +48,7 @@ export const AdminEntradasPage: React.FC = () => {
   const access = useModuleAccess('ENTRADAS');
   const canWrite = access === 'FULL';
   // READ: solo Ventas y Calendario (con control total ahí).
-  // ABM, Beneficios, Diseño y Configuración son FULL.
+  // ABM, Beneficios, Diseño, Fiesta y Configuración son FULL.
   const visibleTabs = TABS.filter((t) => canWrite || t.id === 'ventas' || t.id === 'calendario');
   const [tab, setTab] = useState<TabId>('ventas');
   const activeTab: TabId = visibleTabs.some((t) => t.id === tab) ? tab : 'ventas';
@@ -66,6 +67,7 @@ export const AdminEntradasPage: React.FC = () => {
         {activeTab === 'abm' && <AbmTab canWrite={canWrite} />}
         {activeTab === 'beneficios' && <BeneficiosTab canWrite={canWrite} />}
         {activeTab === 'diseno' && <DisenoTab canWrite={canWrite} />}
+        {activeTab === 'fiesta' && <FiestaTab canWrite={canWrite} />}
         {activeTab === 'config' && <ConfigTab canWrite={canWrite} />}
       </div>
     </div>
@@ -1297,6 +1299,107 @@ const DisenoTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
         <p><small>Datos de ejemplo · aprox. 32 columnas{buffers[templateId] ? ' · con cambios sin guardar' : ''}</small></p>
         <TicketPreview elements={currentElements} escudoBase64={escudoFull?.pngBase64 ?? null} sample={previewSample} />
       </div>
+    </div>
+  );
+};
+
+// ── Fiesta fin de año (backoffice venta web + puerta) ──────
+const toLocalInputFiesta = (iso: string | null | undefined) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
+  const { pushToast } = useToast();
+  const invalidate = useInvalidateEntradas();
+  const { data: eventos } = useEntradaEventos();
+  const [selId, setSelId] = useState('');
+  const sel = (eventos ?? []).find((e) => e.id === selId) ?? (eventos ?? [])[0];
+  const { data: summary } = useEntradasSalesSummary(undefined, sel?.id);
+  const [form, setForm] = useState({ precioPuerta: '', corte: '', cupoMax: '', descripcion: '', lugar: '', ventaWebActiva: false, ventaWebDebug: false });
+  const [loadedFor, setLoadedFor] = useState('');
+  const [saving, setSaving] = useState(false);
+  const err = (e: unknown) => pushToast(normalizeApiError(e), 'error');
+
+  if (sel && loadedFor !== sel.id) {
+    setLoadedFor(sel.id);
+    setForm({
+      precioPuerta: sel.precioPuerta ?? '',
+      corte: toLocalInputFiesta(sel.corteAnticipadaAt),
+      cupoMax: sel.cupoMax != null ? String(sel.cupoMax) : '',
+      descripcion: sel.descripcion ?? '',
+      lugar: sel.lugar ?? '',
+      ventaWebActiva: !!sel.ventaWebActiva,
+      ventaWebDebug: !!(sel as { ventaWebDebug?: boolean }).ventaWebDebug,
+    });
+  }
+
+  const save = async () => {
+    if (!sel) return;
+    setSaving(true);
+    try {
+      await apiClient.patch(`/entradas/eventos/${sel.id}`, {
+        precioPuerta: form.precioPuerta !== '' ? Number(form.precioPuerta) : undefined,
+        corteAnticipadaAt: form.corte || undefined,
+        cupoMax: form.cupoMax !== '' ? Number(form.cupoMax) : undefined,
+        descripcion: form.descripcion || undefined,
+        lugar: form.lugar || undefined,
+        ventaWebActiva: form.ventaWebActiva,
+        ventaWebDebug: form.ventaWebDebug,
+      });
+      pushToast('Fiesta actualizada', 'success');
+      invalidate();
+    } catch (e) { err(e); } finally { setSaving(false); }
+  };
+
+  if (!sel) return <p style={{ color: 'var(--color-text-muted)' }}>Creá primero un evento especial en Calendario.</p>;
+  const vendidos = summary?.totalEntradas ?? 0;
+
+  return (
+    <div className="admin-page" style={{ display: 'grid', gap: '1rem', maxWidth: 640 }}>
+      <div className="settings-field">
+        <label>Evento fiesta</label>
+        <select value={sel.id} onChange={(e) => setSelId(e.target.value)}>
+          {(eventos ?? []).map((e) => <option key={e.id} value={e.id}>★ {e.titulo} · ${e.precio}</option>)}
+        </select>
+      </div>
+      <div style={{ background: 'var(--color-surface-alt)', borderRadius: 8, padding: '0.75rem 1rem' }}>
+        <strong>{sel.titulo}</strong> · anticipada ${sel.precio} · vendidos: {vendidos}{sel.cupoMax ? ` / ${sel.cupoMax}` : ''}
+        <br /><small>Link público (a activar): <code>/entradas</code> · Puerta: <code>/entradas/puerta</code> (permiso ENTRADAS READ + home puerta)</small>
+      </div>
+      <div className="settings-field"><label>Precio anticipada ($)</label><input value={String(sel.precio)} disabled title="Se edita en Calendario" /></div>
+      <div className="settings-field"><label>Precio en puerta ($)</label>
+        <input value={form.precioPuerta} onChange={(e) => setForm({ ...form, precioPuerta: e.target.value })} placeholder="Ej. 8000" inputMode="decimal" disabled={!canWrite} />
+      </div>
+      <div className="settings-field"><label>Corte anticipada (hasta cuándo vale web)</label>
+        <input type="datetime-local" value={form.corte} onChange={(e) => setForm({ ...form, corte: e.target.value })} disabled={!canWrite} />
+      </div>
+      <div className="settings-field"><label>Cupo máximo (vacío = sin límite)</label>
+        <input value={form.cupoMax} onChange={(e) => setForm({ ...form, cupoMax: e.target.value })} placeholder="300" inputMode="numeric" disabled={!canWrite} />
+      </div>
+      <div className="settings-field"><label>Lugar</label>
+        <input value={form.lugar} onChange={(e) => setForm({ ...form, lugar: e.target.value })} placeholder="Salón principal" disabled={!canWrite} />
+      </div>
+      <div className="settings-field"><label>Descripción / info para la landing</label>
+        <textarea value={form.descripcion} onChange={(e) => setForm({ ...form, descripcion: e.target.value })} rows={3} maxLength={500} disabled={!canWrite} />
+      </div>
+      <div className="settings-field">
+        <label className="toggle-switch">
+          <input type="checkbox" checked={form.ventaWebActiva} onChange={(e) => setForm({ ...form, ventaWebActiva: e.target.checked })} disabled={!canWrite} />
+          <span className="toggle-switch-track" />
+          Venta web activa
+        </label>
+      </div>
+      <div className="settings-field">
+        <label className="toggle-switch">
+          <input type="checkbox" checked={form.ventaWebDebug} onChange={(e) => setForm({ ...form, ventaWebDebug: e.target.checked })} disabled={!canWrite} />
+          <span className="toggle-switch-track" />
+          Modo prueba (sin Mercado Pago: aprueba directo)
+        </label>
+      </div>
+      {canWrite && <button type="button" className="btn-primary btn-sm" onClick={save} disabled={saving}>{saving ? 'Guardando...' : 'Guardar fiesta'}</button>}
     </div>
   );
 };

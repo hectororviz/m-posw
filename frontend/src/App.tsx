@@ -40,9 +40,11 @@ import { PatrimonioPage } from './pages/patrimonio/PatrimonioPage';
 import { BienesPage } from './pages/patrimonio/BienesPage';
 import { ConfigPage } from './pages/patrimonio/ConfigPage';
 import { PublicInternetPage } from './pages/PublicInternetPage';
+import { PublicEntradasPage } from './pages/PublicEntradasPage';
 import { AdminNotificacionesPage } from './pages/AdminNotificacionesPage';
 import { AdminDispositivosPage } from './pages/AdminDispositivosPage';
 import { AdminEntradasPage } from './pages/AdminEntradasPage';
+import { EntradasPuertaPage } from './pages/EntradasPuertaPage';
 import { useAuth } from './context/AuthContext';
 import type { ModuleKey } from './api/types';
 
@@ -76,6 +78,8 @@ export const App: React.FC = () => {
         <Route path="/oauth-return" element={<OAuthReturnPage />} />
         <Route path="/internet" element={<PublicInternetPage />} />
         <Route path="/internet/retorno" element={<PublicInternetPage />} />
+        <Route path="/entradas" element={<PublicEntradasPage />} />
+        <Route path="/entradas/retorno" element={<PublicEntradasPage />} />
       <Route path="/print/ticket" element={<PrintTicketPage />} />
       <Route path="/printticket" element={<PrintTicketPage />} />
       <Route
@@ -88,6 +92,16 @@ export const App: React.FC = () => {
           <ProtectedRoute>
             <ModuleRoute module="POS">
               <PosPage />
+            </ModuleRoute>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/entradas/puerta"
+        element={
+          <ProtectedRoute>
+            <ModuleRoute module="ENTRADAS">
+              <EntradasPuertaPage />
             </ModuleRoute>
           </ProtectedRoute>
         }

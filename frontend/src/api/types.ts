@@ -1090,6 +1090,13 @@ export interface EntradaEvento {
   titulo: string;
   fecha: string;
   precio: string;
+  precioPuerta?: string | null;
+  corteAnticipadaAt?: string | null;
+  cupoMax?: number | null;
+  descripcion?: string | null;
+  lugar?: string | null;
+  ventaWebActiva?: boolean;
+  ventaWebDebug?: boolean;
   ventanaDesde: string;
   ventanaHasta: string;
   activo: boolean;
@@ -1131,6 +1138,10 @@ export interface TicketUnit {
   id: string;
   codigo: string;
   nro: number;
+  accessCode?: string | null;
+  titularNombre?: string | null;
+  titularDni?: string | null;
+  usadoAt?: string | null;
   sector: EntradaSectorVenta | null;
   beneficioId?: string | null;
   benefitCode?: string | null;

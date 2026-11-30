@@ -282,6 +282,13 @@ export class EntradasAdminService {
         ventanaDesde,
         ventanaHasta,
         activo: dto.activo ?? true,
+        ...(dto.precioPuerta !== undefined ? { precioPuerta: new Prisma.Decimal(dto.precioPuerta) } : {}),
+        ...(dto.corteAnticipadaAt ? { corteAnticipadaAt: new Date(dto.corteAnticipadaAt) } : {}),
+        ...(dto.cupoMax !== undefined ? { cupoMax: dto.cupoMax } : {}),
+        ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion?.slice(0, 500) || null } : {}),
+        ...(dto.lugar !== undefined ? { lugar: dto.lugar?.slice(0, 120) || null } : {}),
+        ...(dto.ventaWebActiva !== undefined ? { ventaWebActiva: dto.ventaWebActiva } : {}),
+        ...(dto.ventaWebDebug !== undefined ? { ventaWebDebug: dto.ventaWebDebug } : {}),
       },
     });
   }
@@ -302,6 +309,13 @@ export class EntradasAdminService {
         ventanaDesde,
         ventanaHasta,
         ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
+        ...(dto.precioPuerta !== undefined ? { precioPuerta: new Prisma.Decimal(dto.precioPuerta) } : {}),
+        ...(dto.corteAnticipadaAt !== undefined ? { corteAnticipadaAt: dto.corteAnticipadaAt ? new Date(dto.corteAnticipadaAt) : null } : {}),
+        ...(dto.cupoMax !== undefined ? { cupoMax: dto.cupoMax } : {}),
+        ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion?.slice(0, 500) || null } : {}),
+        ...(dto.lugar !== undefined ? { lugar: dto.lugar?.slice(0, 120) || null } : {}),
+        ...(dto.ventaWebActiva !== undefined ? { ventaWebActiva: dto.ventaWebActiva } : {}),
+        ...(dto.ventaWebDebug !== undefined ? { ventaWebDebug: dto.ventaWebDebug } : {}),
       },
     });
   }

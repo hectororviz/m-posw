@@ -1188,6 +1188,15 @@ model EntradaEvento {
   ventanaDesde DateTime
   ventanaHasta DateTime
   precio       Decimal  @db.Decimal(10, 2)
+  // Fiesta fin de año / venta web: precio en puerta, corte de anticipada, cupo y texto público
+  precioPuerta        Decimal?  @db.Decimal(10, 2)
+  corteAnticipadaAt   DateTime?
+  cupoMax             Int?
+  descripcion         String?   @db.Text
+  lugar               String?   @db.VarChar(120)
+  ventaWebActiva      Boolean   @default(false)
+  // Modo prueba: el checkout no llama a MP, aprueba directo y vuelve a la orden
+  ventaWebDebug       Boolean   @default(false)
   activo       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -1248,6 +1257,14 @@ model TicketSale {
   status              EntradaSaleStatus @default(PENDING)
   mpExternalReference String?           @unique
   mpOrderId           String?
+  // Venta web fiesta: trazabilidad MP + comprador para búsqueda en puerta/lateral
+  mpPaymentId         String?
+  mpMerchantOrderId   String?
+  compradorNombre     String?           @db.VarChar(120)
+  compradorTelefono   String?           @db.VarChar(40)
+  compradorDni        String?           @db.VarChar(20)
+  // Venta web: titulares por entrada [{nombre, dni}] — se copian a TicketUnit al aprobar
+  titulares           Json?
   deviceId            String            @db.Uuid
   device              PosDevice         @relation(fields: [deviceId], references: [id])
   socioId             Int?
@@ -1281,10 +1298,18 @@ model TicketUnit {
   beneficio           EntradaBeneficio? @relation(fields: [beneficioId], references: [id], onDelete: SetNull)
   benefitCode         String?           @unique
   beneficioPorcentaje Decimal?          @db.Decimal(5, 2)
+  // Acceso puerta: QR seguro (hash aleatorio corto) + titular + consumo único
+  accessCode          String?           @unique
+  titularNombre       String?           @db.VarChar(120)
+  titularDni          String?           @db.VarChar(20)
+  usadoAt             DateTime?
+  usadoPorUserId      String?           @db.Uuid
   createdAt DateTime       @default(now())
 
   consumo     EntradaBeneficioConsumo?
   validaciones EntradaBeneficioValidacion[]
+  accesoConsumo EntradaAccesoConsumo?
+  accesoLogs    EntradaAccesoValidacion[]
 
   @@unique([fixtureId, sector, nro])
   @@unique([fixtureId, codigo])
@@ -1350,6 +1375,34 @@ model EntradaBeneficioValidacion {
 
   @@index([ticketUnitId])
   @@index([beneficioId])
+}
+
+// ─── Control de acceso en puerta (QR hash de ingreso, único uso) ───
+// El QR de ingreso es accessCode (hash aleatorio corto por TicketUnit).
+// El consumo es único por unidad (anti-doble a nivel DB); las validaciones
+// son solo auditoría de cada escaneo (verde/rojo).
+model EntradaAccesoConsumo {
+  id             String     @id @default(uuid()) @db.Uuid
+  ticketUnitId   String     @unique @db.Uuid
+  ticketUnit     TicketUnit @relation(fields: [ticketUnitId], references: [id], onDelete: Cascade)
+  usadoPorUserId String?    @db.Uuid
+  canal          String     @default("PUERTA")
+  createdAt      DateTime   @default(now())
+
+  @@index([createdAt])
+}
+
+model EntradaAccesoValidacion {
+  id           String     @id @default(uuid()) @db.Uuid
+  ticketUnitId String     @db.Uuid
+  ticketUnit   TicketUnit @relation(fields: [ticketUnitId], references: [id], onDelete: Cascade)
+  canal        String     @default("PUERTA")
+  resultado    String     @default("OK")
+  userId       String?    @db.Uuid
+  createdAt    DateTime   @default(now())
+
+  @@index([ticketUnitId])
+  @@index([createdAt])
 }
 
 model EntradaContador {

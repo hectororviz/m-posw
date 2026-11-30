@@ -9,6 +9,7 @@ import { RequireModule } from '../common/module-access.decorator';
 import { MAX_IMAGE_BYTES } from '../common/upload.constants';
 import { EntradasAdminService } from './entradas-admin.service';
 import { EntradasBeneficiosService } from './entradas-beneficios.service';
+import { EntradasAccesoService } from './entradas-acceso.service';
 import { CreateEventoDto, UpdateEventoDto } from './dto/create-evento.dto';
 import { CreateFixtureDto, UpdateFixtureDto } from './dto/create-fixture.dto';
 import { CreateRivalDto } from './dto/create-rival.dto';
@@ -25,6 +26,7 @@ export class EntradasAdminController {
   constructor(
     private readonly admin: EntradasAdminService,
     private readonly beneficios: EntradasBeneficiosService,
+    private readonly acceso: EntradasAccesoService,
   ) {}
 
   // ── Torneos ──
@@ -181,6 +183,27 @@ export class EntradasAdminController {
   consumirBeneficio(@Param('code') code: string, @Req() req: any) {
     const usuarioId = req.user?.sub || req.user?.id || undefined;
     return this.beneficios.consume(code, { canal: 'WEB', usuarioId });
+  }
+
+  // ── Acceso puerta: validar/consumir QR de ingreso (hash) o E-xxx ──
+  // READ para que colaboradores de puerta operen sin FULL.
+  @Get('acceso/buscar')
+  @RequireModule(ModuleKey.ENTRADAS, ModuleAccess.READ)
+  buscarAcceso(@Query('q') q: string) {
+    return this.acceso.buscar(q);
+  }
+
+  @Get('acceso/validar/:code')
+  @RequireModule(ModuleKey.ENTRADAS, ModuleAccess.READ)
+  validarAcceso(@Param('code') code: string) {
+    return this.acceso.validate(code, 'PUERTA-WEB');
+  }
+
+  @Post('acceso/validar/:code/consumir')
+  @RequireModule(ModuleKey.ENTRADAS, ModuleAccess.READ)
+  consumirAcceso(@Param('code') code: string, @Req() req: any) {
+    const usuarioId = req.user?.sub || req.user?.id || undefined;
+    return this.acceso.consume(code, { canal: 'PUERTA-WEB', userId: usuarioId });
   }
 
   // ── Ventas ──

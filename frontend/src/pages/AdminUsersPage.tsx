@@ -28,6 +28,8 @@ const HOME_SMARTPHONE_OPTIONS = [
   { value: 'POS', label: 'POS' },
   { value: 'TESORERIA', label: 'Tesorería · Movimientos' },
   { value: 'VENTAS', label: 'Ventas' },
+  { value: 'ENTRADAS_PUERTA', label: 'Puerta · Entradas' },
+  { value: '/entradas/puerta', label: 'Puerta · Entradas (ruta directa)' },
 ];
 
 const accessOptions: { value: ModuleAccess; label: string }[] = [
@@ -155,6 +157,7 @@ export const AdminUsersPage: React.FC = () => {
 
   const getHomeLabel = (key?: string | null) => {
     if (!key) return 'Genérico';
+    if (key === '/entradas/puerta' || key === 'ENTRADAS_PUERTA') return 'Puerta · Entradas';
     return ALL_MODULES.find((m) => m.key === key)?.label ?? key;
   };
 
@@ -264,6 +267,7 @@ export const AdminUsersPage: React.FC = () => {
                     {ALL_MODULES.map((m) => (
                       <option key={m.key} value={m.key}>{m.label}</option>
                     ))}
+                    <option value="/entradas/puerta">Puerta · Entradas</option>
                   </select>
                 </div>
                 <div className="settings-field">
