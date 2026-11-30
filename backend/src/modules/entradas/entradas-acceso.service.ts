@@ -37,7 +37,13 @@ export class EntradasAccesoService {
     const include = {
       fixture: { include: { torneo: true, rival: true } },
       evento: true,
-      sale: { select: { id: true, status: true, compradorNombre: true, compradorTelefono: true } },
+      sale: {
+        select: {
+          id: true, status: true, cantidad: true,
+          compradorNombre: true, compradorTelefono: true, compradorDni: true,
+          mpPaymentId: true, mpMerchantOrderId: true, paidAt: true,
+        },
+      },
       accesoConsumo: true,
     } as const;
 
@@ -63,6 +69,13 @@ export class EntradasAccesoService {
     this.prisma.entradaAccesoValidacion
       .create({ data: { ticketUnitId: unit.id, canal, resultado: disponible ? 'OK' : consumido ? 'YA_USADO' : 'NO_APROBADA', userId: userId ?? null } })
       .catch(() => undefined);
+    // Quién marcó el ingreso (para el lateral de duplicados)
+    let consumidoPor: string | null = null;
+    const consumoUserId = unit.accesoConsumo?.usadoPorUserId ?? unit.usadoPorUserId ?? null;
+    if (consumido && consumoUserId) {
+      const u = await this.prisma.user.findUnique({ where: { id: consumoUserId }, select: { username: true } }).catch(() => null);
+      consumidoPor = u?.username ?? null;
+    }
     return {
       code: unit.accessCode ?? unit.codigo,
       codigo: unit.codigo,
@@ -72,8 +85,24 @@ export class EntradasAccesoService {
         ? { id: unit.fixtureId, torneo: unit.fixture?.torneo.nombre ?? '', rival: unit.fixture?.rival.nombre ?? '', fecha: unit.fixture?.fecha ?? null }
         : null,
       evento: unit.eventoId ? { id: unit.eventoId, titulo: unit.evento?.titulo ?? '', fecha: unit.evento?.fecha ?? null } : null,
-      venta: { id: unit.sale.id, status: unit.sale.status },
+      venta: {
+        id: unit.sale.id,
+        status: unit.sale.status,
+        cantidad: unit.sale.cantidad,
+        compradorNombre: unit.sale.compradorNombre ?? null,
+        compradorTelefono: unit.sale.compradorTelefono ?? null,
+        compradorDni: unit.sale.compradorDni ?? null,
+        mpPaymentId: unit.sale.mpPaymentId ?? null,
+        paidAt: unit.sale.paidAt ?? null,
+      },
       consumido,
+      consumo: consumido
+        ? {
+            at: unit.accesoConsumo?.createdAt ?? unit.usadoAt ?? null,
+            canal: unit.accesoConsumo?.canal ?? 'PUERTA',
+            por: consumidoPor,
+          }
+        : null,
       consumidoAt: unit.accesoConsumo?.createdAt ?? unit.usadoAt ?? null,
       disponible,
       motivoNoDisponible: !aprobada ? 'Venta no aprobada' : consumido ? 'Ya ingresó' : null,

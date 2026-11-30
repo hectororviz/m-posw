@@ -96,11 +96,7 @@ export const PublicEntradasPage: React.FC = () => {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [cantidad, setCantidad] = useState(2);
-  const [titulares, setTitulares] = useState<{ nombre: string; dni: string }[]>([
-    { nombre: '', dni: '' },
-    { nombre: '', dni: '' },
-  ]);
+  const [cantidad, setCantidad] = useState(1);
   const [compradorNombre, setCompradorNombre] = useState('');
   const [compradorTelefono, setCompradorTelefono] = useState('');
   const [buying, setBuying] = useState(false);
@@ -133,9 +129,7 @@ export const PublicEntradasPage: React.FC = () => {
   }, []);
 
   const setCant = (n: number) => {
-    const c = Math.min(10, Math.max(1, n));
-    setCantidad(c);
-    setTitulares((prev) => Array.from({ length: c }, (_, i) => prev[i] ?? { nombre: '', dni: '' }));
+    setCantidad(Math.min(10, Math.max(1, n)));
   };
 
   const stopPolling = () => {
@@ -184,10 +178,6 @@ export const PublicEntradasPage: React.FC = () => {
       setBuyError('Completá tu nombre y tu celu para poder recuperar tus entradas.');
       return;
     }
-    if (titulares.some((t) => !t.nombre.trim())) {
-      setBuyError('Cada entrada necesita el nombre de quien la usa.');
-      return;
-    }
     setBuying(true);
     try {
       const res = await fetch(`${API_BASE}/entradas/public/checkout`, {
@@ -198,7 +188,6 @@ export const PublicEntradasPage: React.FC = () => {
           cantidad,
           compradorNombre: compradorNombre.trim(),
           compradorTelefono: compradorTelefono.trim(),
-          titulares: titulares.map((t) => ({ nombre: t.nombre.trim(), dni: t.dni.trim() || undefined })),
           returnBaseUrl: window.location.origin,
         }),
       });
@@ -275,9 +264,19 @@ export const PublicEntradasPage: React.FC = () => {
 
         {!statusError && status && !status.available && (
           <div className="pub-entradas-state">
-            <p className="pub-entradas-unavailable-title">Venta online cerrada</p>
-            <p>{REASON_TEXT[status.reason]}</p>
-            {status.evento && <p className="pub-entradas-hint">★ {status.evento.titulo} · {formatFecha(status.evento.fecha)}</p>}
+            {status.reason === 'CORTE_ALCANZADO' && status.evento ? (
+              <>
+                <p className="pub-entradas-unavailable-title">★ {status.evento.titulo}</p>
+                <p className="pub-entradas-plan-line">{formatFecha(status.evento.fecha)}{status.evento.lugar ? ` · ${status.evento.lugar}` : ''}</p>
+                <p>La preventa online terminó. Conseguí tu entrada en puerta el día del evento{status.evento.precioPuerta ? ` a ${formatPrice(status.evento.precioPuerta)}` : ''}.</p>
+              </>
+            ) : (
+              <>
+                <p className="pub-entradas-unavailable-title">Venta online cerrada</p>
+                <p>{REASON_TEXT[status.reason]}</p>
+                {status.evento && <p className="pub-entradas-hint">★ {status.evento.titulo} · {formatFecha(status.evento.fecha)}</p>}
+              </>
+            )}
             <button type="button" className="pub-entradas-link" onClick={() => setShowRecuperar((v) => !v)}>
               ¿Pagaste y no te llegaron? Recuperar con tu celu
             </button>
@@ -298,39 +297,19 @@ export const PublicEntradasPage: React.FC = () => {
             )}
             <div className="pub-entradas-form">
               <h2>Tus entradas</h2>
+              <p className="pub-entradas-uno">1 entrada = 1 QR = 1 persona · cada QR vale 1 solo ingreso</p>
               <div className="pub-entradas-cant">
-                <span>Cantidad</span>
-                <div className="pub-entradas-stepper">
+                <div className="pub-entradas-stepper" role="group" aria-label="Cantidad de entradas">
                   <button type="button" onClick={() => setCant(cantidad - 1)} disabled={cantidad <= 1} aria-label="Menos">−</button>
-                  <strong>{cantidad}</strong>
+                  <strong>{cantidad} {cantidad === 1 ? 'entrada' : 'entradas'}</strong>
                   <button type="button" onClick={() => setCant(cantidad + 1)} disabled={cantidad >= 10 || (status.evento.quedan !== null && cantidad >= status.evento.quedan)} aria-label="Más">+</button>
                 </div>
                 <span className="pub-entradas-total">{formatPrice(Number(status.evento.precio) * cantidad)}</span>
               </div>
-              {titulares.map((t, i) => (
-                <div key={i} className="pub-entradas-titular">
-                  <span className="pub-entradas-titular-nro">Entrada {i + 1}</span>
-                  <input
-                    value={t.nombre}
-                    onChange={(e) => setTitulares((prev) => prev.map((p, j) => (j === i ? { ...p, nombre: e.target.value } : p)))}
-                    placeholder="Nombre y apellido"
-                    maxLength={120}
-                    autoComplete="off"
-                  />
-                  <input
-                    value={t.dni}
-                    onChange={(e) => setTitulares((prev) => prev.map((p, j) => (j === i ? { ...p, dni: e.target.value } : p)))}
-                    placeholder="DNI (opcional)"
-                    maxLength={20}
-                    inputMode="numeric"
-                    autoComplete="off"
-                  />
-                </div>
-              ))}
               <div className="pub-entradas-titular">
-                <span className="pub-entradas-titular-nro">Comprador</span>
-                <input value={compradorNombre} onChange={(e) => setCompradorNombre(e.target.value)} placeholder="Tu nombre" maxLength={120} autoComplete="name" />
-                <input value={compradorTelefono} onChange={(e) => setCompradorTelefono(e.target.value)} placeholder="Tu celu (para recuperar)" maxLength={40} inputMode="tel" autoComplete="tel" />
+                <span className="pub-entradas-titular-nro">Tus datos (para recuperar tus QRs)</span>
+                <input value={compradorNombre} onChange={(e) => setCompradorNombre(e.target.value)} placeholder="Tu nombre y apellido" maxLength={120} autoComplete="name" />
+                <input value={compradorTelefono} onChange={(e) => setCompradorTelefono(e.target.value)} placeholder="Tu celu" maxLength={40} inputMode="tel" autoComplete="tel" />
               </div>
               {buyError && <p className="error-text">{buyError}</p>}
               <button type="button" className="pub-entradas-pay" disabled={buying} onClick={handleBuy}>
@@ -338,7 +317,7 @@ export const PublicEntradasPage: React.FC = () => {
               </button>
               <p className="pub-entradas-hint">
                 Te redirigimos a Mercado Pago (tarjeta, débito o plata en cuenta). Al acreditarse volvés acá y descargás tus QRs.
-                Cada QR vale 1 ingreso: si lo compartís, entra el primero que llegue.
+                Cada QR vale 1 solo ingreso: si lo compartís, entra el primero que llegue.
               </p>
             </div>
             <button type="button" className="pub-entradas-link" onClick={() => setShowRecuperar((v) => !v)}>
@@ -383,10 +362,6 @@ const FiestaInfo: React.FC<{ evento: FiestaEvento }> = ({ evento }) => (
         <span>Anticipada</span>
         <strong>{formatPrice(evento.precio)}</strong>
       </div>
-      <div className="pub-entradas-precio">
-        <span>En puerta</span>
-        <strong>{evento.precioPuerta ? formatPrice(evento.precioPuerta) : '—'}</strong>
-      </div>
       {evento.quedan !== null && (
         <div className="pub-entradas-precio">
           <span>Quedan</span>
@@ -394,13 +369,21 @@ const FiestaInfo: React.FC<{ evento: FiestaEvento }> = ({ evento }) => (
         </div>
       )}
     </div>
+    <p className="pub-entradas-uno">1 entrada = 1 QR = 1 persona · cada QR vale 1 solo ingreso</p>
     {evento.corteAnticipadaAt && (
       <p className="pub-entradas-hint">
-        Anticipadas hasta el {new Date(evento.corteAnticipadaAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} hs.
+        Anticipadas hasta el {formatCorte(evento.corteAnticipadaAt)}.
       </p>
     )}
   </div>
 );
+
+function formatCorte(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())} hs`;
+}
 
 const OrderResult: React.FC<{
   order: FiestaOrder | null;
@@ -435,6 +418,7 @@ const OrderResult: React.FC<{
       <div className="pub-entradas-success">
         <p className="pub-entradas-success-title">¡Pago acreditado! 🎉</p>
         <p className="pub-entradas-plan-line">{order.evento.titulo} · {order.cantidad} {order.cantidad === 1 ? 'entrada' : 'entradas'} · {formatPrice(order.total)}</p>
+        <p className="pub-entradas-uno">1 entrada = 1 QR = 1 persona · cada QR vale 1 solo ingreso</p>
         <div className="pub-entradas-wa">
           <input value={waNumber} onChange={(e) => setWaNumber(e.target.value)} placeholder="Celu para enviar por WhatsApp (opcional)" inputMode="tel" />
           <a className="pub-entradas-wa-btn" href={waHref} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
@@ -450,7 +434,7 @@ const OrderResult: React.FC<{
                 <strong className="pub-entradas-ticket-code">{e.codigo}</strong>
                 <span>{e.titularNombre ?? ''}{e.titularDni ? ` · DNI ${e.titularDni}` : ''}</span>
                 <span className="pub-entradas-ticket-event">{order.evento.titulo} · {formatFecha(order.evento.fecha)}</span>
-                <span className="pub-entradas-ticket-warn">Vale 1 ingreso · Mostralo en puerta</span>
+                <span className="pub-entradas-ticket-warn">1 entrada = 1 QR = 1 persona · vale 1 solo ingreso</span>
               </div>
               <button type="button" className="pub-entradas-copy" onClick={() => onPrintOne(key)}>
                 Imprimir / PDF
@@ -519,7 +503,7 @@ const PrintTicket: React.FC<{ entry: FiestaEntry; order: FiestaOrder }> = ({ ent
     </div>
     <p className="pub-entradas-print-code">{entry.codigo}</p>
     <p>{entry.titularNombre ?? ''}{entry.titularDni ? ` · DNI ${entry.titularDni}` : ''}</p>
-    <p>Vale 1 ingreso · Mostralo en puerta</p>
+    <p><strong>1 entrada = 1 QR = 1 persona · válido por 1 solo ingreso</strong></p>
     <p><small>Operación MP: {order.mpPaymentId ?? '—'}</small></p>
   </div>
 );

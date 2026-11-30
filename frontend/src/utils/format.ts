@@ -31,10 +31,17 @@ function pad(n: number): string {
 // Las fechas puras (YYYY-MM-DD, ej. EntradaEvento.fecha) llegaban como
 // medianoche UTC y en Argentina (UTC-3) mostraban el día anterior.
 // Se parsean como mediodía local para que el día nunca se corra.
+// Incluye el ISO serializado por el backend (medianoche UTC exacta).
 function parseLocal(value: string | number | Date): Date {
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [y, m, d] = value.split('-').map(Number);
-    return new Date(y, m - 1, d, 12, 0, 0);
+  if (typeof value === 'string') {
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (dateOnly) {
+      return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 12, 0, 0);
+    }
+    const midnightUtc = /^(\d{4})-(\d{2})-(\d{2})T00:00:00(\.000)?Z$/.exec(value);
+    if (midnightUtc) {
+      return new Date(Number(midnightUtc[1]), Number(midnightUtc[2]) - 1, Number(midnightUtc[3]), 12, 0, 0);
+    }
   }
   return value instanceof Date ? value : new Date(value);
 }

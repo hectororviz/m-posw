@@ -23,9 +23,29 @@ function startOfDayLocal(date: Date): Date {
   return d;
 }
 
+// Los <input type="datetime-local"> viajan sin zona horaria; el admin los
+// carga en hora argentina (UTC-3 fijo, sin DST). Sin esto, `new Date(str)`
+// los lee como UTC y todo se corre 3 horas.
+export function parseFechaHoraLocal(input: string | Date): Date {
+  if (input instanceof Date) return input;
+  const s = String(input ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d{1,3})?$/.test(s)) {
+    const withSecs = /:\d{2}$/.test(s) ? s : `${s}:00`;
+    const d = new Date(`${withSecs}-03:00`);
+    if (!Number.isNaN(d.getTime())) return d;
+  }
+  return new Date(s);
+}
+
 export function defaultWindowFor(dateInput: string | Date): { ventanaDesde: Date; ventanaHasta: Date; fecha: Date } {
   // Exportada para test; ventana default 06:00 del día → 05:59:59 del siguiente
-  const base = new Date(dateInput);
+  let base: Date;
+  if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    const [y, m, d] = dateInput.trim().split('-').map(Number);
+    base = new Date(y, m - 1, d, 12, 0, 0);
+  } else {
+    base = new Date(dateInput);
+  }
   if (Number.isNaN(base.getTime())) {
     throw new BadRequestException('Fecha inválida');
   }
@@ -179,8 +199,8 @@ export class EntradasAdminService {
 
   async createFixture(dto: CreateFixtureDto) {
     const defaults = defaultWindowFor(dto.fecha);
-    const ventanaDesde = dto.ventanaDesde ? new Date(dto.ventanaDesde) : defaults.ventanaDesde;
-    const ventanaHasta = dto.ventanaHasta ? new Date(dto.ventanaHasta) : defaults.ventanaHasta;
+    const ventanaDesde = dto.ventanaDesde ? parseFechaHoraLocal(dto.ventanaDesde) : defaults.ventanaDesde;
+    const ventanaHasta = dto.ventanaHasta ? parseFechaHoraLocal(dto.ventanaHasta) : defaults.ventanaHasta;
     if (!(ventanaHasta > ventanaDesde)) {
       throw new BadRequestException('La ventana de venta debe terminar después de empezar');
     }
@@ -207,8 +227,8 @@ export class EntradasAdminService {
   async updateFixture(id: string, dto: UpdateFixtureDto) {
     const fixture = await this.prisma.entradaFixture.findUnique({ where: { id } });
     if (!fixture) throw new NotFoundException('Partido no encontrado');
-    const ventanaDesde = dto.ventanaDesde ? new Date(dto.ventanaDesde) : fixture.ventanaDesde;
-    const ventanaHasta = dto.ventanaHasta ? new Date(dto.ventanaHasta) : fixture.ventanaHasta;
+    const ventanaDesde = dto.ventanaDesde ? parseFechaHoraLocal(dto.ventanaDesde) : fixture.ventanaDesde;
+    const ventanaHasta = dto.ventanaHasta ? parseFechaHoraLocal(dto.ventanaHasta) : fixture.ventanaHasta;
     if (!(ventanaHasta > ventanaDesde)) {
       throw new BadRequestException('La ventana de venta debe terminar después de empezar');
     }
@@ -269,8 +289,8 @@ export class EntradasAdminService {
     const titulo = dto.titulo.trim().slice(0, 32);
     if (!titulo) throw new BadRequestException('Título requerido');
     const defaults = defaultWindowFor(dto.fecha);
-    const ventanaDesde = dto.ventanaDesde ? new Date(dto.ventanaDesde) : defaults.ventanaDesde;
-    const ventanaHasta = dto.ventanaHasta ? new Date(dto.ventanaHasta) : defaults.ventanaHasta;
+    const ventanaDesde = dto.ventanaDesde ? parseFechaHoraLocal(dto.ventanaDesde) : defaults.ventanaDesde;
+    const ventanaHasta = dto.ventanaHasta ? parseFechaHoraLocal(dto.ventanaHasta) : defaults.ventanaHasta;
     if (!(ventanaHasta > ventanaDesde)) {
       throw new BadRequestException('La ventana de venta debe terminar después de empezar');
     }
@@ -283,7 +303,7 @@ export class EntradasAdminService {
         ventanaHasta,
         activo: dto.activo ?? true,
         ...(dto.precioPuerta !== undefined ? { precioPuerta: new Prisma.Decimal(dto.precioPuerta) } : {}),
-        ...(dto.corteAnticipadaAt ? { corteAnticipadaAt: new Date(dto.corteAnticipadaAt) } : {}),
+        ...(dto.corteAnticipadaAt ? { corteAnticipadaAt: parseFechaHoraLocal(dto.corteAnticipadaAt) } : {}),
         ...(dto.cupoMax !== undefined ? { cupoMax: dto.cupoMax } : {}),
         ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion?.slice(0, 500) || null } : {}),
         ...(dto.lugar !== undefined ? { lugar: dto.lugar?.slice(0, 120) || null } : {}),
@@ -305,8 +325,8 @@ export class EntradasAdminService {
   async updateEvento(id: string, dto: UpdateEventoDto) {
     const evento = await this.prisma.entradaEvento.findUnique({ where: { id } });
     if (!evento) throw new NotFoundException('Evento no encontrado');
-    const ventanaDesde = dto.ventanaDesde ? new Date(dto.ventanaDesde) : evento.ventanaDesde;
-    const ventanaHasta = dto.ventanaHasta ? new Date(dto.ventanaHasta) : evento.ventanaHasta;
+    const ventanaDesde = dto.ventanaDesde ? parseFechaHoraLocal(dto.ventanaDesde) : evento.ventanaDesde;
+    const ventanaHasta = dto.ventanaHasta ? parseFechaHoraLocal(dto.ventanaHasta) : evento.ventanaHasta;
     if (!(ventanaHasta > ventanaDesde)) {
       throw new BadRequestException('La ventana de venta debe terminar después de empezar');
     }
@@ -328,7 +348,7 @@ export class EntradasAdminService {
       ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
       ...(dto.activo === false ? { ventaWebActiva: false } : {}),
       ...(dto.precioPuerta !== undefined ? { precioPuerta: new Prisma.Decimal(dto.precioPuerta) } : {}),
-      ...(dto.corteAnticipadaAt !== undefined ? { corteAnticipadaAt: dto.corteAnticipadaAt ? new Date(dto.corteAnticipadaAt) : null } : {}),
+      ...(dto.corteAnticipadaAt !== undefined ? { corteAnticipadaAt: dto.corteAnticipadaAt ? parseFechaHoraLocal(dto.corteAnticipadaAt) : null } : {}),
       ...(dto.cupoMax !== undefined ? { cupoMax: dto.cupoMax } : {}),
       ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion?.slice(0, 500) || null } : {}),
       ...(dto.lugar !== undefined ? { lugar: dto.lugar?.slice(0, 120) || null } : {}),

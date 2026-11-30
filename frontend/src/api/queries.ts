@@ -1302,6 +1302,23 @@ export const consumirEntradaBeneficio = async (code: string) => {
   return response.data;
 };
 
+export interface EntradaAccesoVenta {
+  id: string;
+  status: string;
+  cantidad: number;
+  compradorNombre: string | null;
+  compradorTelefono: string | null;
+  compradorDni: string | null;
+  mpPaymentId: string | null;
+  paidAt: string | null;
+}
+
+export interface EntradaAccesoConsumo {
+  at: string | null;
+  canal: string;
+  por: string | null;
+}
+
 export interface EntradaAccesoResult {
   code: string;
   codigo: string;
@@ -1309,8 +1326,9 @@ export interface EntradaAccesoResult {
   titularDni: string | null;
   fixture: { id: string; torneo: string; rival: string; fecha: string } | null;
   evento: { id: string; titulo: string; fecha: string } | null;
-  venta: { id: string; status: string };
+  venta: EntradaAccesoVenta;
   consumido: boolean;
+  consumo: EntradaAccesoConsumo | null;
   consumidoAt: string | null;
   disponible: boolean;
   motivoNoDisponible: string | null;

@@ -128,15 +128,16 @@ export class EntradasPublicService {
     if (!Number.isInteger(dto.cantidad) || dto.cantidad < 1 || dto.cantidad > 10) {
       throw new BadRequestException({ code: 'CANTIDAD_INVALIDA', message: 'Cantidad entre 1 y 10' });
     }
-    if (!Array.isArray(dto.titulares) || dto.titulares.length !== dto.cantidad) {
-      throw new BadRequestException({ code: 'TITULARES_INVALIDOS', message: 'Completá nombre de cada entrada' });
-    }
-    const titulares = dto.titulares.map((t) => ({
-      nombre: (t.nombre ?? '').trim().slice(0, 120),
-      dni: (t.dni ?? '').trim().slice(0, 20),
+    // Titulares opcionales por ahora (solo datos del comprador en la UI):
+    // si no vienen o vienen incompletos, se usa el nombre del comprador.
+    const comprador = dto.compradorNombre.trim().slice(0, 120);
+    const rawTitulares = Array.isArray(dto.titulares) ? dto.titulares : [];
+    const titulares = Array.from({ length: dto.cantidad }, (_, i) => ({
+      nombre: ((rawTitulares[i]?.nombre ?? '').trim() || comprador).slice(0, 120),
+      dni: ((rawTitulares[i]?.dni ?? '').trim()).slice(0, 20),
     }));
     if (titulares.some((t) => !t.nombre)) {
-      throw new BadRequestException({ code: 'TITULARES_INVALIDOS', message: 'Cada entrada necesita un nombre' });
+      throw new BadRequestException({ code: 'TITULARES_INVALIDOS', message: 'Completá tu nombre' });
     }
     if (evento.quedan !== null && dto.cantidad > evento.quedan) {
       throw new BadRequestException({ code: 'CUPO_INSUFICIENTE', message: `Quedan ${evento.quedan} entradas` });

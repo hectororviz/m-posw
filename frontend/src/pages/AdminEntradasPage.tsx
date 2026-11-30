@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Globe, Pencil, Plus, Ticket, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Camera, Eye, EyeOff, Globe, Pencil, Plus, Ticket, Trash2, Upload, X } from 'lucide-react';
 import { apiClient, normalizeApiError } from '../api/client';
 import {
   useAdminProducts,
@@ -1482,6 +1482,7 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
             <span className="col-total" style={{ flex: '0 0 80px' }}>Puerta</span>
             <span className="col-method" style={{ flex: '0 0 56px', textAlign: 'center' }} title="Activo: visible y vendible">Activo</span>
             <span className="col-method" style={{ flex: '0 0 56px', textAlign: 'center' }} title="Publicado: se vende en /entradas">Web</span>
+            <span className="col-action" style={{ flex: '0 0 96px', textAlign: 'right' }} />
           </div>
           {(eventos ?? []).map((e) => (
             <div
@@ -1519,17 +1520,39 @@ const FiestaTab: React.FC<{ canWrite: boolean }> = ({ canWrite }) => {
                   <Globe size={14} />
                 </button>
               </span>
+              <span className="col-action" style={{ flex: '0 0 96px', textAlign: 'right' }}>
+                <button
+                  className="btn-ghost btn-sm" disabled={!canWrite}
+                  onClick={(ev) => { ev.stopPropagation(); window.open(`/entradas/puerta?eventoId=${e.id}`, '_blank', 'noopener'); }}
+                  title="Controlar ingresos en puerta"
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  <Camera size={14} /> Controlar
+                </button>
+              </span>
             </div>
           ))}
         </div>
       </div>
 
       <div style={{ background: 'var(--color-surface-alt)', borderRadius: 8, padding: '0.75rem 1rem' }}>
-        <strong>{sel.titulo}</strong> · anticipada ${sel.precio} · vendidos: {vendidos}{sel.cupoMax ? ` / ${sel.cupoMax}` : ''}
-        {' '}{sel.activo
-          ? <span className="badge badge-success">Activa</span>
-          : <span className="badge badge-neutral">Inactiva</span>}
-        {' '}{sel.ventaWebActiva ? <span className="badge badge-info">Publicada en /entradas</span> : null}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <strong style={{ flex: 1 }}>{sel.titulo} · anticipada ${sel.precio} · vendidos: {vendidos}{sel.cupoMax ? ` / ${sel.cupoMax}` : ''}</strong>
+          <button
+            type="button" className="btn-ghost btn-sm"
+            onClick={() => window.open(`/entradas/puerta?eventoId=${sel.id}`, '_blank', 'noopener')}
+            title="Controlar ingresos en puerta"
+            style={{ whiteSpace: 'nowrap' }}
+          >
+            <Camera size={14} /> Controlar
+          </button>
+        </div>
+        <div style={{ marginTop: '0.25rem' }}>
+          {' '}{sel.activo
+            ? <span className="badge badge-success">Activa</span>
+            : <span className="badge badge-neutral">Inactiva</span>}
+          {' '}{sel.ventaWebActiva ? <span className="badge badge-info">Publicada en /entradas</span> : null}
+        </div>
         <br /><small>Puerta: <code>/entradas/puerta</code> (permiso ENTRADAS READ + home puerta)</small>
       </div>
       <div className="settings-field"><label>Precio anticipada ($)</label><input value={String(sel.precio)} disabled title="Se edita en Calendario" /></div>

@@ -32,10 +32,11 @@ export class CreateFiestaCheckoutDto {
   @MaxLength(40)
   compradorTelefono!: string;
 
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => TitularInput)
-  titulares!: TitularInput[];
+  titulares?: TitularInput[];
 
   @IsOptional()
   @IsString()
