@@ -1,10 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import QRCode from 'react-qr-code';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CalendarDays,
+  Copy,
+  CreditCard,
+  Download,
+  Loader2,
+  Lock,
+  MapPin,
+  Minus,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Ticket,
+  Users,
+  XCircle,
+} from 'lucide-react';
 import { buildImageUrl } from '../api/client';
 import './PublicEntradas.css';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
+const BUY_TIMEOUT_MS = 45000;
 
 interface FiestaEvento {
   id: string;
@@ -69,7 +89,7 @@ function formatFecha(iso: string): string {
     // Fecha pura (YYYY-MM-DD) como mediodía local: evita que UTC-3 muestre el día anterior
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
     const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : new Date(iso);
-    return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   } catch {
     return iso.slice(0, 10);
   }
@@ -99,6 +119,8 @@ export const PublicEntradasPage: React.FC = () => {
   const [cantidad, setCantidad] = useState(1);
   const [compradorNombre, setCompradorNombre] = useState('');
   const [compradorTelefono, setCompradorTelefono] = useState('');
+  const [nombreError, setNombreError] = useState<string | null>(null);
+  const [celuError, setCeluError] = useState<string | null>(null);
   const [buying, setBuying] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
 
@@ -165,20 +187,34 @@ export const PublicEntradasPage: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [printSelection]);
 
+  const evento = status?.evento ?? null;
+  const precioUnit = evento ? Number(evento.precio) : NaN;
+  const precioPuerta = evento?.precioPuerta ? Number(evento.precioPuerta) : NaN;
+  const ahorroUnit = Number.isFinite(precioUnit) && Number.isFinite(precioPuerta) && precioPuerta > precioUnit
+    ? precioPuerta - precioUnit
+    : 0;
+  const maxCant = evento
+    ? Math.min(10, evento.quedan ?? 10)
+    : 10;
+
   const handleBuy = async () => {
-    if (!status?.evento || buying) return;
+    if (!evento || buying) return;
+    const nErr = compradorNombre.trim().length < 2 ? 'Escribí tu nombre y apellido.' : null;
+    const cErr = compradorTelefono.trim().length < 6 ? 'Escribí tu celu (mínimo 6 dígitos).' : null;
+    setNombreError(nErr);
+    setCeluError(cErr);
     setBuyError(null);
-    if (!compradorNombre.trim() || !compradorTelefono.trim()) {
-      setBuyError('Completá tu nombre y tu celu para poder recuperar tus entradas.');
-      return;
-    }
+    if (nErr || cErr) return;
     setBuying(true);
+    const ctrl = new AbortController();
+    const timer = window.setTimeout(() => ctrl.abort(), BUY_TIMEOUT_MS);
     try {
       const res = await fetch(`${API_BASE}/entradas/public/checkout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        signal: ctrl.signal,
         body: JSON.stringify({
-          eventoId: status.evento.id,
+          eventoId: evento.id,
           cantidad,
           compradorNombre: compradorNombre.trim(),
           compradorTelefono: compradorTelefono.trim(),
@@ -190,8 +226,11 @@ export const PublicEntradasPage: React.FC = () => {
       if (!data?.initPoint) throw new Error('Mercado Pago no devolvió link de pago');
       window.location.href = data.initPoint as string;
     } catch (err) {
-      setBuyError(err instanceof Error ? err.message : 'No se pudo iniciar el pago');
+      const slow = err instanceof DOMException && err.name === 'AbortError';
+      setBuyError(slow ? 'La conexión tardó demasiado. Probá de nuevo.' : err instanceof Error ? err.message : 'No se pudo iniciar el pago');
       setBuying(false);
+    } finally {
+      window.clearTimeout(timer);
     }
   };
 
@@ -211,7 +250,7 @@ export const PublicEntradasPage: React.FC = () => {
   if (loading) {
     return (
       <div className="pub-entradas-page">
-        <div className="pub-entradas-card pub-entradas-state">
+        <div className="pub-entradas-card pub-entradas-state" role="status">
           <div className="spinner" aria-hidden="true" />
           <p>Cargando fiesta...</p>
         </div>
@@ -222,80 +261,133 @@ export const PublicEntradasPage: React.FC = () => {
   return (
     <div className="pub-entradas-page">
       <div className="pub-entradas-card pub-entradas-screen">
-        <div className="pub-entradas-brand">
+        <header className="pe-head">
           {brand.logo ? (
             <img src={brand.logo} alt={brand.name} className="pub-entradas-logo" />
           ) : (
-            <div className="pub-entradas-logo-placeholder">★</div>
+            <div className="pub-entradas-logo-placeholder" aria-hidden="true">★</div>
           )}
           <div>
-            <h1 className="pub-entradas-title">{brand.name}</h1>
-            {brand.club && <p className="pub-entradas-subtitle">{brand.club}</p>}
-            <p className="pub-entradas-tag">Fiesta de fin de año · Entradas anticipadas</p>
+            <p className="pe-club">{brand.name}</p>
+            {brand.club && <p className="pe-sub">{brand.club}</p>}
           </div>
-        </div>
+          {evento?.debug && <span className="pe-pill">Prueba · sin cobro</span>}
+        </header>
 
-        {statusError && <p className="error-text">{statusError}</p>}
+        {statusError && <StatusBlock icon={<AlertTriangle size={28} />} title="No pudimos cargar la fiesta" text={statusError} />}
 
         {!statusError && status && !status.available && (
-          <div className="pub-entradas-state">
-            {status.reason === 'CORTE_ALCANZADO' && status.evento ? (
-              <>
-                <p className="pub-entradas-unavailable-title">★ {status.evento.titulo}</p>
-                <p className="pub-entradas-plan-line">{formatFecha(status.evento.fecha)}{status.evento.lugar ? ` · ${status.evento.lugar}` : ''}</p>
-                <p>La preventa online terminó. Conseguí tu entrada en puerta el día del evento{status.evento.precioPuerta ? ` a ${formatPrice(status.evento.precioPuerta)}` : ''}.</p>
-              </>
-            ) : (
-              <>
-                <p className="pub-entradas-unavailable-title">Venta online cerrada</p>
-                <p>{REASON_TEXT[status.reason]}</p>
-                {status.evento && <p className="pub-entradas-hint">★ {status.evento.titulo} · {formatFecha(status.evento.fecha)}</p>}
-              </>
+          <StatusBlock
+            icon={status.reason === 'CORTE_ALCANZADO' || status.reason === 'CUPO_COMPLETO' ? <Ticket size={28} /> : <AlertTriangle size={28} />}
+            title={status.reason === 'CORTE_ALCANZADO' || status.reason === 'CUPO_COMPLETO' ? status.evento?.titulo ?? 'Venta online cerrada' : 'Venta online cerrada'}
+            text={REASON_TEXT[status.reason]}
+          >
+            {status.reason === 'CORTE_ALCANZADO' && status.evento && (
+              <p className="pe-micro">
+                {formatFecha(status.evento.fecha)}{status.evento.lugar ? ` · ${status.evento.lugar}` : ''}
+                {status.evento.precioPuerta ? ` · En puerta: ${formatPrice(status.evento.precioPuerta)}.` : ''}
+              </p>
             )}
-            <p className="pub-entradas-comprobante">Si perdés tus QRs, pedilos en puerta con tu nombre y DNI.</p>
-          </div>
+            <p className="pe-micro">Si perdés tus QRs, pedilos en puerta con tu nombre y DNI.</p>
+          </StatusBlock>
         )}
 
-        {!statusError && status?.available && status.evento && !orderId && (
+        {!statusError && status?.available && evento && !orderId && (
           <>
-            <FiestaInfo evento={status.evento} />
-            {status.evento.debug && (
-              <p className="pub-entradas-debug">🧪 MODO PRUEBA — no se cobra, la compra se aprueba directo</p>
-            )}
-            <div className="pub-entradas-form">
-              <h2>Tus entradas</h2>
-              <p className="pub-entradas-uno">1 entrada = 1 QR = 1 persona · cada QR vale 1 solo ingreso</p>
-              <div className="pub-entradas-cant">
-                <div className="pub-entradas-stepper" role="group" aria-label="Cantidad de entradas">
-                  <button type="button" onClick={() => setCant(cantidad - 1)} disabled={cantidad <= 1} aria-label="Menos">−</button>
-                  <strong>{cantidad} {cantidad === 1 ? 'entrada' : 'entradas'}</strong>
-                  <button type="button" onClick={() => setCant(cantidad + 1)} disabled={cantidad >= 10 || (status.evento.quedan !== null && cantidad >= status.evento.quedan)} aria-label="Más">+</button>
+            <section className="pe-event" aria-label={evento.titulo}>
+              <div className="pe-event-top">
+                <p className="pe-overline">Entrada anticipada</p>
+                <h1 className="pe-title">{evento.titulo}</h1>
+                <p className="pe-event-meta"><CalendarDays size={15} aria-hidden="true" /> {formatFecha(evento.fecha)}</p>
+                {evento.lugar && <p className="pe-event-meta"><MapPin size={15} aria-hidden="true" /> {evento.lugar}</p>}
+                {evento.descripcion && <p className="pe-event-desc">{evento.descripcion}</p>}
+              </div>
+              <div className="pe-event-body">
+                <div className="pe-price-row">
+                  <div>
+                    <span className="pe-price-label">Por entrada</span>
+                    <strong className="pe-price">{formatPrice(evento.precio)}</strong>
+                  </div>
+                  {ahorroUnit > 0 && (
+                    <span className="pe-save">Ahorrás {formatPrice(ahorroUnit)}</span>
+                  )}
                 </div>
-                <span className="pub-entradas-total">{formatPrice(Number(status.evento.precio) * cantidad)}</span>
+                <div className="pe-facts">
+                  {evento.precioPuerta && <span>En puerta: {formatPrice(evento.precioPuerta)}</span>}
+                  {evento.quedan !== null && <span>Quedan {evento.quedan}</span>}
+                  {evento.corteAnticipadaAt && <span>Anticipadas hasta el {formatCorte(evento.corteAnticipadaAt)}</span>}
+                </div>
               </div>
-              <div className="pub-entradas-titular">
-                <span className="pub-entradas-titular-nro">Tus datos (para recuperar tus QRs)</span>
-                <input value={compradorNombre} onChange={(e) => setCompradorNombre(e.target.value)} placeholder="Tu nombre y apellido" maxLength={120} autoComplete="name" />
-                <input value={compradorTelefono} onChange={(e) => setCompradorTelefono(e.target.value)} placeholder="Tu celu" maxLength={40} inputMode="tel" autoComplete="tel" />
+            </section>
+
+            <section aria-label="Cantidad de entradas">
+              <h2 className="pe-h2">Cantidad de entradas</h2>
+              <div className="pe-stepper-row">
+                <div className="pub-entradas-stepper" role="group" aria-label="Cantidad de entradas">
+                  <button type="button" onClick={() => setCant(cantidad - 1)} disabled={cantidad <= 1} aria-label="Quitar una entrada"><Minus size={20} aria-hidden="true" /></button>
+                  <strong aria-live="polite">{cantidad} {cantidad === 1 ? 'entrada' : 'entradas'}</strong>
+                  <button type="button" onClick={() => setCant(cantidad + 1)} disabled={cantidad >= maxCant} aria-label="Agregar una entrada"><Plus size={20} aria-hidden="true" /></button>
+                </div>
+                <span className="pub-entradas-total">{formatPrice(precioUnit * cantidad)}</span>
               </div>
-              {buyError && <p className="error-text">{buyError}</p>}
-              <button type="button" className="pub-entradas-pay" disabled={buying} onClick={handleBuy}>
-                {buying ? 'Generando...' : status.evento.debug ? `Confirmar (prueba, sin pago) · ${formatPrice(Number(status.evento.precio) * cantidad)}` : `Pagar ${formatPrice(Number(status.evento.precio) * cantidad)} con Mercado Pago`}
-              </button>
-              <p className="pub-entradas-hint">
-                Te redirigimos a Mercado Pago (tarjeta, débito o plata en cuenta). Al acreditarse volvés acá y descargás tus QRs.
-                Cada QR vale 1 solo ingreso: si lo compartís, entra el primero que llegue.
-              </p>
-            </div>
-            <div className="pub-entradas-como">
-              <h2>Cómo funciona</h2>
-              <ol>
-                <li>Elegí cuántas entradas querés y completá tus datos.</li>
-                <li>Pagá con Mercado Pago. Al acreditarse aparecen tus QRs.</li>
-                <li>Guardá esta página o descargá el PDF: es tu comprobante.</li>
-                <li>En puerta mostrá cada QR: 1 entrada = 1 QR = 1 persona.</li>
+              <p className="pe-micro">Cada entrada es válida para el ingreso de una persona.</p>
+            </section>
+
+            <section aria-label="Datos del comprador">
+              <h2 className="pe-h2">Datos del comprador</h2>
+              <div className="pe-fields">
+                <div className="pe-field">
+                  <label htmlFor="pe-nombre">Nombre y apellido</label>
+                  <input
+                    id="pe-nombre"
+                    value={compradorNombre}
+                    onChange={(e) => { setCompradorNombre(e.target.value); if (nombreError) setNombreError(null); }}
+                    maxLength={120}
+                    autoComplete="name"
+                    aria-invalid={Boolean(nombreError)}
+                    aria-describedby={nombreError ? 'pe-nombre-err' : undefined}
+                  />
+                  {nombreError && <p className="pe-field-err" id="pe-nombre-err" role="alert">{nombreError}</p>}
+                </div>
+                <div className="pe-field">
+                  <label htmlFor="pe-celu">Celular</label>
+                  <input
+                    id="pe-celu"
+                    value={compradorTelefono}
+                    onChange={(e) => { setCompradorTelefono(e.target.value); if (celuError) setCeluError(null); }}
+                    maxLength={40}
+                    inputMode="tel"
+                    autoComplete="tel"
+                    aria-invalid={Boolean(celuError)}
+                    aria-describedby={celuError ? 'pe-celu-err' : undefined}
+                  />
+                  {celuError && <p className="pe-field-err" id="pe-celu-err" role="alert">{celuError}</p>}
+                </div>
+              </div>
+            </section>
+
+            <section className="pe-summary" aria-label="Resumen de compra">
+              <div className="pe-sum-row"><span>{cantidad} {cantidad === 1 ? 'entrada' : 'entradas'} × {formatPrice(precioUnit)}</span><span>{formatPrice(precioUnit * cantidad)}</span></div>
+              {ahorroUnit > 0 && (
+                <div className="pe-sum-row pe-sum-save"><span>Ahorro total vs. puerta</span><span>−{formatPrice(ahorroUnit * cantidad)}</span></div>
+              )}
+              <div className="pe-sum-row pe-sum-total"><span>Total a pagar</span><span>{formatPrice(precioUnit * cantidad)}</span></div>
+            </section>
+
+            {buyError && <p className="error-text" role="alert">{buyError}</p>}
+            <button type="button" className="pub-entradas-pay" disabled={buying} onClick={handleBuy}>
+              {buying ? (<><Loader2 size={20} className="pe-spin" aria-hidden="true" /> Preparando tu pago…</>) : evento.debug ? `Confirmar · ${formatPrice(precioUnit * cantidad)}` : `Pagar ${formatPrice(precioUnit * cantidad)}`}
+            </button>
+            <p className="pe-secure"><Lock size={14} aria-hidden="true" /> Pago seguro con Mercado Pago</p>
+
+            <details className="pe-details">
+              <summary>Cómo funciona</summary>
+              <ol className="pe-steps">
+                <li><Users size={17} aria-hidden="true" /> Elegí la cantidad de entradas y completá tus datos.</li>
+                <li><CreditCard size={17} aria-hidden="true" /> Realizá el pago mediante Mercado Pago.</li>
+                <li><QrCode size={17} aria-hidden="true" /> Recibí tus entradas digitales y presentá los QR en el ingreso.</li>
               </ol>
-            </div>
+            </details>
           </>
         )}
 
@@ -311,39 +403,14 @@ export const PublicEntradasPage: React.FC = () => {
 
       {/* Zona de impresión: solo visible en print */}
       <div className="pub-entradas-print">
-        {order && printEntries.map((e) => (
-          <PrintTicket key={e.codigo} entry={e} order={order} />
-        ))}
+        {order && printEntries.map((e) => {
+          const gi = order.entries.findIndex((x) => (x.accessCode ?? x.codigo) === (e.accessCode ?? e.codigo));
+          return <PrintTicket key={e.codigo} entry={e} order={order} index={gi >= 0 ? gi : 0} total={order.entries.length} />;
+        })}
       </div>
     </div>
   );
 };
-
-const FiestaInfo: React.FC<{ evento: FiestaEvento }> = ({ evento }) => (
-  <div className="pub-entradas-fiesta">
-    <h2 className="pub-entradas-fiesta-title">★ {evento.titulo}</h2>
-    <p className="pub-entradas-fiesta-line">{formatFecha(evento.fecha)}{evento.lugar ? ` · ${evento.lugar}` : ''}</p>
-    {evento.descripcion && <p className="pub-entradas-fiesta-desc">{evento.descripcion}</p>}
-    <div className="pub-entradas-precios">
-      <div className="pub-entradas-precio pub-entradas-precio--now">
-        <span>Anticipada</span>
-        <strong>{formatPrice(evento.precio)}</strong>
-      </div>
-      {evento.quedan !== null && (
-        <div className="pub-entradas-precio">
-          <span>Quedan</span>
-          <strong>{evento.quedan}</strong>
-        </div>
-      )}
-    </div>
-    <p className="pub-entradas-uno">1 entrada = 1 QR = 1 persona · cada QR vale 1 solo ingreso</p>
-    {evento.corteAnticipadaAt && (
-      <p className="pub-entradas-hint">
-        Anticipadas hasta el {formatCorte(evento.corteAnticipadaAt)}.
-      </p>
-    )}
-  </div>
-);
 
 function formatCorte(iso: string): string {
   const d = new Date(iso);
@@ -352,108 +419,289 @@ function formatCorte(iso: string): string {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())} hs`;
 }
 
+const StatusBlock: React.FC<{ icon: React.ReactNode; title: string; text: string; tone?: 'danger'; children?: React.ReactNode }> = ({ icon, title, text, tone, children }) => (
+  <div className="pe-status" role="status">
+    <span className={`pe-status-icon${tone === 'danger' ? ' pe-status-icon--danger' : ''}`} aria-hidden="true">{icon}</span>
+    <p className="pe-status-title">{title}</p>
+    {text && <p className="pe-status-text">{text}</p>}
+    {children}
+  </div>
+);
+
 const OrderResult: React.FC<{
   order: FiestaOrder | null;
   orderError: string | null;
   onPrintOne: (key: string) => void;
   onPrintAll: () => void;
 }> = ({ order, orderError, onPrintOne, onPrintAll }) => {
+  const [view, setView] = useState<'single' | 'all'>('single');
+  const [sel, setSel] = useState(0);
+  useEffect(() => { setSel(0); setView('single'); }, [order?.orderId]);
   if (orderError) {
     return (
-      <div className="pub-entradas-state">
-        <p className="pub-entradas-unavailable-title">No pudimos encontrar tu compra</p>
-        <p>{orderError}</p>
-        <a className="pub-entradas-link" href="/entradas">Volver a la fiesta</a>
-      </div>
+      <StatusBlock icon={<XCircle size={28} />} title="No pudimos encontrar tu compra" text={orderError}>
+        <a className="pub-entradas-link" href="/entradas"><ArrowLeft size={15} aria-hidden="true" /> Volver a la fiesta</a>
+      </StatusBlock>
     );
   }
   if (!order) {
     return (
-      <div className="pub-entradas-state">
-        <div className="spinner" aria-hidden="true" />
-        <p>Consultando tu pago...</p>
+      <div className="pe-status" role="status">
+        <Loader2 size={28} className="pe-spin" aria-hidden="true" />
+        <p className="pe-status-title">Consultando tu pago...</p>
       </div>
     );
   }
   if (order.status === 'APPROVED' && order.entries.length > 0) {
     const orderUrl = `${window.location.origin}/entradas/retorno?orderId=${order.orderId}`;
     const waOrderHref = `https://wa.me/?text=${encodeURIComponent(`Mis entradas ${order.evento.titulo}: ${orderUrl}`)}`;
+    const single = order.entries.length === 1;
+    const firstKey = order.entries[0] ? (order.entries[0].accessCode ?? order.entries[0].codigo) : '';
+    const goSel = (i: number) => {
+      const n = order.entries.length;
+      setSel(((i % n) + n) % n);
+    };
+    const safeSel = Math.min(sel, order.entries.length - 1);
+    const visible = view === 'all' || single ? order.entries.map((e, i) => ({ e, i })) : [{ e: order.entries[safeSel]!, i: safeSel }];
     return (
-      <div className="pub-entradas-success">
-        <p className="pub-entradas-success-title">¡Pago acreditado! 🎉</p>
-        <p className="pub-entradas-plan-line">{order.evento.titulo} · {order.cantidad} {order.cantidad === 1 ? 'entrada' : 'entradas'} · {formatPrice(order.total)}</p>
-        <p className="pub-entradas-uno">1 entrada = 1 QR = 1 persona · cada QR vale 1 solo ingreso</p>
-        <p className="pub-entradas-comprobante">Guardá este link, es tu comprobante: <a href={orderUrl}>{orderUrl}</a></p>
-        <a className="pub-entradas-wa-btn pub-entradas-wa-btn--block" href={waOrderHref} target="_blank" rel="noreferrer">
-          <WaIcon /> Compartir mis entradas por WhatsApp
-        </a>
-        {order.entries.map((e) => {
-          const key = e.accessCode ?? e.codigo;
-          const waTicketHref = `https://wa.me/?text=${encodeURIComponent(`Mi entrada ${order.evento.titulo} (${e.codigo}${e.titularNombre ? ` · ${e.titularNombre}` : ''}): ${orderUrl}`)}`;
-          return (
-            <div key={e.codigo} className="pub-entradas-ticket">
-              <div className="pub-entradas-ticket-qr">
-                <QRCode value={e.accessCode ?? e.codigo} size={180} />
-              </div>
-              <div className="pub-entradas-ticket-data">
-                <strong className="pub-entradas-ticket-code">{e.codigo}</strong>
-                <span>{e.titularNombre ?? ''}{e.titularDni ? ` · DNI ${e.titularDni}` : ''}</span>
-                <span className="pub-entradas-ticket-event">{order.evento.titulo} · {formatFecha(order.evento.fecha)}</span>
-                <span className="pub-entradas-ticket-warn">1 entrada = 1 QR = 1 persona · vale 1 solo ingreso</span>
-              </div>
-              <div className="pub-entradas-ticket-actions">
-                <a className="pub-entradas-wa-btn" href={waTicketHref} target="_blank" rel="noreferrer">
-                  <WaIcon /> WhatsApp
-                </a>
-                <button type="button" className="pub-entradas-copy" onClick={() => onPrintOne(key)}>
-                  Imprimir / PDF
-                </button>
-              </div>
+      <div>
+        <div className="pe-done">
+          <span className="pe-done-icon" aria-hidden="true"><ShieldCheck size={30} /></span>
+          <div>
+            <p className="pe-done-title">¡Compra confirmada!</p>
+            <p className="pe-done-sub">Tu pago fue acreditado correctamente.</p>
+            <p className="pe-meta">{order.cantidad} {order.cantidad === 1 ? 'entrada' : 'entradas'} · {formatPrice(order.total)}</p>
+          </div>
+        </div>
+
+        <div className="pe-actions-main">
+          <button
+            type="button"
+            className="pub-entradas-pay"
+            onClick={() => (single && firstKey ? onPrintOne(firstKey) : onPrintAll())}
+          >
+            <Download size={19} aria-hidden="true" /> {single ? 'Descargar entrada en PDF' : 'Descargar todas las entradas en PDF'}
+          </button>
+          <div className="pe-actions-sec">
+            <a className="pe-wa" href={waOrderHref} target="_blank" rel="noreferrer">
+              <Smartphone size={17} aria-hidden="true" /> Enviar por WhatsApp
+            </a>
+            <CopyLink url={orderUrl} />
+          </div>
+        </div>
+
+        {!single && (
+          <section aria-label="Mis entradas">
+            <h2 className="pe-h2">Mis entradas</h2>
+            <div className="pe-viewtoggle" role="group" aria-label="Modo de visualización">
+              <button type="button" aria-pressed={view === 'single'} className={view === 'single' ? 'on' : ''} onClick={() => setView('single')}>Individual</button>
+              <button type="button" aria-pressed={view === 'all'} className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>Todas</button>
             </div>
-          );
-        })}
-        <button type="button" className="pub-entradas-pay" onClick={onPrintAll}>
-          Descargar todo en PDF (imprimir)
-        </button>
-        <p className="pub-entradas-hint">Guardá esta página: <a href={orderUrl}>{orderUrl}</a>. Si la perdés, recuperala con tu celu desde /entradas.</p>
+            {view === 'single' && (
+              <>
+                <div className="pe-chips" role="group" aria-label="Elegir entrada">
+                  {order.entries.map((e, i) => (
+                    <button
+                      key={e.codigo}
+                      type="button"
+                      aria-pressed={i === safeSel}
+                      className={i === safeSel ? 'on' : ''}
+                      onClick={() => goSel(i)}
+                    >
+                      {e.codigo}
+                    </button>
+                  ))}
+                </div>
+                <div className="pe-nav">
+                  <button type="button" onClick={() => goSel(safeSel - 1)} disabled={safeSel <= 0} aria-label="Entrada anterior">← Anterior</button>
+                  <span aria-live="polite">Entrada {safeSel + 1} de {order.entries.length}</span>
+                  <button type="button" onClick={() => goSel(safeSel + 1)} disabled={safeSel >= order.entries.length - 1} aria-label="Entrada siguiente">Siguiente →</button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {visible.map(({ e, i }) => (
+          <TicketCard
+            key={e.codigo}
+            entry={e}
+            index={i}
+            total={order.entries.length}
+            evento={order.evento}
+            onPrint={(key) => onPrintOne(key)}
+          />
+        ))}
+
+        <details className="pe-details">
+          <summary>¿Cómo recupero mis entradas?</summary>
+          <p>Guardá el enlace de esta página o compartilo por WhatsApp: con ese enlace volvés a ver tus QR cuando quieras.</p>
+        </details>
       </div>
     );
   }
   if (order.status === 'REJECTED' || order.status === 'EXPIRED' || order.status === 'CANCELLED') {
     return (
-      <div className="pub-entradas-state">
-        <p className="pub-entradas-unavailable-title">El pago no se completó</p>
-        <p>Estado: {order.status}. Probá de nuevo con otro medio de pago.</p>
-        <a className="pub-entradas-link" href="/entradas">Volver a intentarlo</a>
-      </div>
+      <StatusBlock icon={<XCircle size={28} />} tone="danger" title="El pago no se completó" text="Tu banco o Mercado Pago rechazó el pago. No se generó ninguna entrada.">
+        <a className="pub-entradas-link" href="/entradas"><ArrowLeft size={15} aria-hidden="true" /> Volver a intentarlo</a>
+      </StatusBlock>
     );
   }
   return (
-    <div className="pub-entradas-state">
-      <div className="spinner" aria-hidden="true" />
-      <p>Esperando la confirmación de Mercado Pago...</p>
-      <p className="pub-entradas-hint">No cierres esta página. Tus QRs aparecen acá automáticamente al acreditarse el pago. Si ya pagaste y tardó, recuperalos con tu celu desde /entradas.</p>
+    <StatusBlock icon={<Loader2 size={28} className="pe-spin" />} title="Pago pendiente de acreditación" text="Estamos esperando la confirmación de Mercado Pago. Tus QR aparecen acá automáticamente. No cierres esta página.">
       <a className="pub-entradas-link" href="/entradas">Volver a la fiesta</a>
-    </div>
+    </StatusBlock>
   );
 };
 
-const WaIcon: React.FC = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 2a8 8 0 1 1-4.1 14.9l-.3-.2-2.9.8.8-2.8-.2-.3A8 8 0 0 1 12 4zm-3.2 4.5c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.9 3 4.7 4 .6.3 1.1.4 1.5.5.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2l-.5-.2-2-.9c-.3-.1-.5-.2-.7.1l-.9 1.1c-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.2-1.4-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6L9.3 6.9c-.2-.4-.4-.4-.5-.4z" />
-  </svg>
-);
+async function qrPngBlob(svg: SVGSVGElement, px = 800): Promise<Blob> {
+  const xml = new XMLSerializer().serializeToString(svg);
+  const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(svgBlob);
+  try {
+    const img = new Image();
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('qr')); img.src = url; });
+    // Margen blanco generoso (~12%): al menos 4 módulos de zona de silencio
+    const quiet = Math.round(px * 0.12);
+    const canvas = document.createElement('canvas');
+    canvas.width = px;
+    canvas.height = px;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('qr');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, px, px);
+    ctx.drawImage(img, quiet, quiet, px - quiet * 2, px - quiet * 2);
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob((b) => res(b), 'image/png'));
+    if (!blob) throw new Error('qr');
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
-const PrintTicket: React.FC<{ entry: FiestaEntry; order: FiestaOrder }> = ({ entry, order }) => (
+const TicketCard: React.FC<{
+  entry: FiestaEntry;
+  index: number;
+  total: number;
+  evento: FiestaOrder['evento'];
+  onPrint: (key: string) => void;
+}> = ({ entry, index, total, evento, onPrint }) => {
+  const key = entry.accessCode ?? entry.codigo;
+  const cardRef = useRef<HTMLElement | null>(null);
+  const [shareState, setShareState] = useState<'idle' | 'working' | 'shared' | 'downloaded'>('idle');
+  const shareTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (shareTimer.current) window.clearTimeout(shareTimer.current); }, []);
+  const flashShare = (s: 'shared' | 'downloaded') => {
+    setShareState(s);
+    if (shareTimer.current) window.clearTimeout(shareTimer.current);
+    shareTimer.current = window.setTimeout(() => setShareState('idle'), 2500);
+  };
+  const shareEntry = async () => {
+    if (shareState === 'working') return;
+    const svg = cardRef.current?.querySelector('.pe-ticket-qr svg');
+    if (!svg) return;
+    setShareState('working');
+    try {
+      const blob = await qrPngBlob(svg as SVGSVGElement);
+      const file = new File([blob], `entrada-${entry.codigo}.png`, { type: 'image/png' });
+      // Solo se comparte la imagen de ESTA entrada: sin enlace ni datos de las demás
+      if (typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] }))) {
+        await navigator.share({ files: [file], title: `Mi entrada ${entry.codigo} · ${evento.titulo}`, text: `${evento.titulo} · ${entry.codigo}` });
+        flashShare('shared');
+      } else {
+        const a = document.createElement('a');
+        const href = URL.createObjectURL(blob);
+        a.href = href;
+        a.download = `entrada-${entry.codigo}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(href), 5000);
+        flashShare('downloaded');
+      }
+    } catch {
+      // Cancelación del diálogo de compartir: volver a reposo sin ruido
+      setShareState('idle');
+    }
+  };
+  return (
+    <article ref={cardRef} className="pe-ticket" aria-label={`Entrada ${index + 1} de ${total}: ${entry.codigo}`}>
+      <div className="pe-ticket-head">
+        <Ticket size={17} aria-hidden="true" />
+        <div>
+          <p className="pe-ticket-event">{evento.titulo}</p>
+          <p className="pe-ticket-sub">Entrada {index + 1} de {total} · Entrada anticipada</p>
+          <p className="pe-ticket-sub">{formatFecha(evento.fecha)}{evento.lugar ? ` · ${evento.lugar}` : ''}</p>
+        </div>
+      </div>
+      <div className="pe-ticket-body">
+        <div className="pe-ticket-qr">
+          <QRCode value={entry.accessCode ?? entry.codigo} size={200} />
+        </div>
+        <strong className="pe-ticket-code">{entry.codigo}</strong>
+        {(entry.titularNombre || entry.titularDni) && (
+          <p className="pe-ticket-name">{entry.titularNombre ?? ''}{entry.titularDni ? ` · DNI ${entry.titularDni}` : ''}</p>
+        )}
+        <ul className="pe-ticket-rules">
+          <li>Válida para un único ingreso.</li>
+          <li>Presentá este código QR en el acceso al evento.</li>
+          <li>No compartas tu código QR, salvo con quien use esta entrada.</li>
+        </ul>
+        <div className="pe-ticket-actions">
+          <button type="button" className="pe-ticket-pdf" onClick={() => onPrint(key)}>
+            <Download size={15} aria-hidden="true" /> PDF de esta entrada
+          </button>
+          <button
+            type="button"
+            className="pe-ticket-share"
+            onClick={shareEntry}
+            disabled={shareState === 'working'}
+            aria-live="polite"
+          >
+            <Smartphone size={15} aria-hidden="true" /> {shareState === 'working' ? 'Preparando…' : shareState === 'shared' ? '¡Compartida!' : shareState === 'downloaded' ? 'Imagen descargada' : 'Compartir entrada'}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+};
+
+const CopyLink: React.FC<{ url: string }> = ({ url }) => {
+  const [ok, setOk] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch { /* noop */ }
+      ta.remove();
+    }
+    setOk(true);
+    window.setTimeout(() => setOk(false), 2500);
+  };
+  return (
+    <button type="button" className="pe-copy" onClick={copy} aria-live="polite">
+      <Copy size={17} aria-hidden="true" /> {ok ? 'Enlace copiado correctamente' : 'Copiar enlace de mis entradas'}
+    </button>
+  );
+};
+
+const PrintTicket: React.FC<{ entry: FiestaEntry; order: FiestaOrder; index: number; total: number }> = ({ entry, order, index, total }) => (
   <div className="pub-entradas-print-ticket">
     <h2>{order.evento.titulo}</h2>
     <p>{formatFecha(order.evento.fecha)}{order.evento.lugar ? ` · ${order.evento.lugar}` : ''}</p>
+    <p>Entrada {index + 1} de {total} · {entry.codigo}</p>
     <div className="pub-entradas-print-qr">
       <QRCode value={entry.accessCode ?? entry.codigo} size={220} />
     </div>
     <p className="pub-entradas-print-code">{entry.codigo}</p>
     <p>{entry.titularNombre ?? ''}{entry.titularDni ? ` · DNI ${entry.titularDni}` : ''}</p>
-    <p><strong>1 entrada = 1 QR = 1 persona · válido por 1 solo ingreso</strong></p>
+    <p><strong>Válida para un único ingreso · Presentar en el acceso</strong></p>
     <p><small>Operación MP: {order.mpPaymentId ?? '—'}</small></p>
   </div>
 );

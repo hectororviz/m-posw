@@ -232,6 +232,7 @@ export const EntradasPuertaPage: React.FC = () => {
     setResult(null);
     setCode('');
     setError(null);
+    setCamError(null);
     setConfirmedCode(null);
   };
 
