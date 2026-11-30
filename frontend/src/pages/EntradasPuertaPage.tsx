@@ -74,8 +74,8 @@ export const EntradasPuertaPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [consuming, setConsuming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [okMsg, setOkMsg] = useState<string | null>(null);
   const [manual, setManual] = useState(false);
+  const [confirmedCode, setConfirmedCode] = useState<string | null>(null);
 
   // Cámara
   const [scanning, setScanning] = useState(false);
@@ -123,7 +123,6 @@ export const EntradasPuertaPage: React.FC = () => {
     if (!value || loading) return;
     setLoading(true);
     setError(null);
-    setOkMsg(null);
     setResult(null);
     try {
       const res = await apiClient.get<AccesoResult>(`/entradas/acceso/validar/${encodeURIComponent(value)}`);
@@ -202,9 +201,12 @@ export const EntradasPuertaPage: React.FC = () => {
     setError(null);
     try {
       await apiClient.post(`/entradas/acceso/validar/${encodeURIComponent(result.code)}/consumir`, {});
-      setOkMsg(`Ingreso confirmado: ${result.codigo}${result.titularNombre ? ` · ${result.titularNombre}` : ''}`);
-      setResult({ ...result, consumido: true, disponible: false, consumidoAt: new Date().toISOString(), consumo: { at: new Date().toISOString(), canal: 'PUERTA', por: null }, motivoNoDisponible: 'Ya ingresó' });
+      // Flash verde y vuelta automática al escáner
+      setConfirmedCode(result.codigo);
+      setResult(null);
       setCode('');
+      setError(null);
+        window.setTimeout(() => setConfirmedCode(null), 1800);
     } catch (e) {
       setError(normalizeApiError(e));
     } finally {
@@ -230,7 +232,7 @@ export const EntradasPuertaPage: React.FC = () => {
     setResult(null);
     setCode('');
     setError(null);
-    setOkMsg(null);
+    setConfirmedCode(null);
   };
 
   const cardColor = !result ? undefined : result.disponible ? 'var(--color-success)' : 'var(--color-danger)';
@@ -246,6 +248,13 @@ export const EntradasPuertaPage: React.FC = () => {
       </header>
 
       <main style={{ maxWidth: 560, margin: '0 auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {confirmedCode && !result && (
+          <section className="card" style={{ padding: '2rem 1rem', textAlign: 'center', borderTop: '8px solid var(--color-success)' }}>
+            <CheckCircle size={48} color="var(--color-success)" />
+            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--color-success)', marginTop: '0.5rem' }}>¡Adentro!</div>
+            <div style={{ fontFamily: 'monospace', fontSize: '1.2rem', fontWeight: 700 }}>{confirmedCode}</div>
+          </section>
+        )}
         {/* Escaneo con cámara */}
         {!result && (
           <section className="card" style={{ padding: '1rem', textAlign: 'center' }}>
@@ -351,7 +360,6 @@ export const EntradasPuertaPage: React.FC = () => {
               </button>
             </div>
             {error && <p className="error-text" style={{ marginTop: '0.5rem' }}>{error}</p>}
-            {okMsg && <p style={{ color: 'var(--color-success)', fontWeight: 600 }}>{okMsg}</p>}
           </section>
         )}
 

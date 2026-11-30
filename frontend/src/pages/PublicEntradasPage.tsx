@@ -107,12 +107,6 @@ export const PublicEntradasPage: React.FC = () => {
   const [printSelection, setPrintSelection] = useState<string | 'all' | null>(null);
   const pollRef = useRef<number | null>(null);
 
-  const [showRecuperar, setShowRecuperar] = useState(false);
-  const [recTel, setRecTel] = useState('');
-  const [recRows, setRecRows] = useState<FiestaOrder[] | null>(null);
-  const [recError, setRecError] = useState<string | null>(null);
-  const [recLoading, setRecLoading] = useState(false);
-
   useEffect(() => {
     let active = true;
     (async () => {
@@ -201,25 +195,6 @@ export const PublicEntradasPage: React.FC = () => {
     }
   };
 
-  const handleRecuperar = async () => {
-    setRecError(null);
-    setRecRows(null);
-    if (recTel.trim().length < 4) {
-      setRecError('Escribí el celu que usaste en la compra.');
-      return;
-    }
-    setRecLoading(true);
-    try {
-      const rows = await apiGet<FiestaOrder[]>(`/entradas/public/recuperar?telefono=${encodeURIComponent(recTel.trim())}`);
-      setRecRows(rows);
-      if (rows.length === 0) setRecError('No encontramos compras aprobadas con ese celu.');
-    } catch (err) {
-      setRecError(err instanceof Error ? err.message : 'No se pudo buscar');
-    } finally {
-      setRecLoading(false);
-    }
-  };
-
   const brand = useMemo(() => {
     const name = status?.storeName || 'Entradas';
     const logo = status?.logoUrl ? buildImageUrl(status.logoUrl) : undefined;
@@ -277,15 +252,7 @@ export const PublicEntradasPage: React.FC = () => {
                 {status.evento && <p className="pub-entradas-hint">★ {status.evento.titulo} · {formatFecha(status.evento.fecha)}</p>}
               </>
             )}
-            <button type="button" className="pub-entradas-link" onClick={() => setShowRecuperar((v) => !v)}>
-              ¿Pagaste y no te llegaron? Recuperar con tu celu
-            </button>
-            {showRecuperar && (
-              <RecuperarBox
-                recTel={recTel} setRecTel={setRecTel} recRows={recRows} recError={recError}
-                recLoading={recLoading} onSearch={handleRecuperar}
-              />
-            )}
+            <p className="pub-entradas-comprobante">Si perdés tus QRs, pedilos en puerta con tu nombre y DNI.</p>
           </div>
         )}
 
@@ -320,15 +287,15 @@ export const PublicEntradasPage: React.FC = () => {
                 Cada QR vale 1 solo ingreso: si lo compartís, entra el primero que llegue.
               </p>
             </div>
-            <button type="button" className="pub-entradas-link" onClick={() => setShowRecuperar((v) => !v)}>
-              ¿Pagaste y no te llegaron? Recuperar con tu celu
-            </button>
-            {showRecuperar && (
-              <RecuperarBox
-                recTel={recTel} setRecTel={setRecTel} recRows={recRows} recError={recError}
-                recLoading={recLoading} onSearch={handleRecuperar}
-              />
-            )}
+            <div className="pub-entradas-como">
+              <h2>Cómo funciona</h2>
+              <ol>
+                <li>Elegí cuántas entradas querés y completá tus datos.</li>
+                <li>Pagá con Mercado Pago. Al acreditarse aparecen tus QRs.</li>
+                <li>Guardá esta página o descargá el PDF: es tu comprobante.</li>
+                <li>En puerta mostrá cada QR: 1 entrada = 1 QR = 1 persona.</li>
+              </ol>
+            </div>
           </>
         )}
 
@@ -391,7 +358,6 @@ const OrderResult: React.FC<{
   onPrintOne: (key: string) => void;
   onPrintAll: () => void;
 }> = ({ order, orderError, onPrintOne, onPrintAll }) => {
-  const [waNumber, setWaNumber] = useState('');
   if (orderError) {
     return (
       <div className="pub-entradas-state">
@@ -411,20 +377,19 @@ const OrderResult: React.FC<{
   }
   if (order.status === 'APPROVED' && order.entries.length > 0) {
     const orderUrl = `${window.location.origin}/entradas/retorno?orderId=${order.orderId}`;
-    const waHref = waNumber.trim()
-      ? `https://wa.me/${encodeURIComponent(waNumber.trim())}?text=${encodeURIComponent(`Mis entradas ${order.evento.titulo}: ${orderUrl}`)}`
-      : `https://wa.me/?text=${encodeURIComponent(`Mis entradas ${order.evento.titulo}: ${orderUrl}`)}`;
+    const waOrderHref = `https://wa.me/?text=${encodeURIComponent(`Mis entradas ${order.evento.titulo}: ${orderUrl}`)}`;
     return (
       <div className="pub-entradas-success">
         <p className="pub-entradas-success-title">¡Pago acreditado! 🎉</p>
         <p className="pub-entradas-plan-line">{order.evento.titulo} · {order.cantidad} {order.cantidad === 1 ? 'entrada' : 'entradas'} · {formatPrice(order.total)}</p>
         <p className="pub-entradas-uno">1 entrada = 1 QR = 1 persona · cada QR vale 1 solo ingreso</p>
-        <div className="pub-entradas-wa">
-          <input value={waNumber} onChange={(e) => setWaNumber(e.target.value)} placeholder="Celu para enviar por WhatsApp (opcional)" inputMode="tel" />
-          <a className="pub-entradas-wa-btn" href={waHref} target="_blank" rel="noreferrer">Enviar por WhatsApp</a>
-        </div>
+        <p className="pub-entradas-comprobante">Guardá este link, es tu comprobante: <a href={orderUrl}>{orderUrl}</a></p>
+        <a className="pub-entradas-wa-btn pub-entradas-wa-btn--block" href={waOrderHref} target="_blank" rel="noreferrer">
+          <WaIcon /> Compartir mis entradas por WhatsApp
+        </a>
         {order.entries.map((e) => {
           const key = e.accessCode ?? e.codigo;
+          const waTicketHref = `https://wa.me/?text=${encodeURIComponent(`Mi entrada ${order.evento.titulo} (${e.codigo}${e.titularNombre ? ` · ${e.titularNombre}` : ''}): ${orderUrl}`)}`;
           return (
             <div key={e.codigo} className="pub-entradas-ticket">
               <div className="pub-entradas-ticket-qr">
@@ -436,9 +401,14 @@ const OrderResult: React.FC<{
                 <span className="pub-entradas-ticket-event">{order.evento.titulo} · {formatFecha(order.evento.fecha)}</span>
                 <span className="pub-entradas-ticket-warn">1 entrada = 1 QR = 1 persona · vale 1 solo ingreso</span>
               </div>
-              <button type="button" className="pub-entradas-copy" onClick={() => onPrintOne(key)}>
-                Imprimir / PDF
-              </button>
+              <div className="pub-entradas-ticket-actions">
+                <a className="pub-entradas-wa-btn" href={waTicketHref} target="_blank" rel="noreferrer">
+                  <WaIcon /> WhatsApp
+                </a>
+                <button type="button" className="pub-entradas-copy" onClick={() => onPrintOne(key)}>
+                  Imprimir / PDF
+                </button>
+              </div>
             </div>
           );
         })}
@@ -468,30 +438,10 @@ const OrderResult: React.FC<{
   );
 };
 
-const RecuperarBox: React.FC<{
-  recTel: string;
-  setRecTel: (v: string) => void;
-  recRows: FiestaOrder[] | null;
-  recError: string | null;
-  recLoading: boolean;
-  onSearch: () => void;
-}> = ({ recTel, setRecTel, recRows, recError, recLoading, onSearch }) => (
-  <div className="pub-entradas-rec">
-    <div className="pub-entradas-rec-row">
-      <input value={recTel} onChange={(e) => setRecTel(e.target.value)} placeholder="Tu celu de la compra" inputMode="tel" />
-      <button type="button" onClick={onSearch} disabled={recLoading}>{recLoading ? '...' : 'Buscar'}</button>
-    </div>
-    {recError && <p className="error-text">{recError}</p>}
-    {recRows && recRows.length > 0 && (
-      <div className="pub-entradas-rec-list">
-        {recRows.map((r) => (
-          <a key={r.orderId} href={`/entradas/retorno?orderId=${r.orderId}`} className="pub-entradas-rec-item">
-            ★ {r.evento?.titulo} · {r.cantidad} {r.cantidad === 1 ? 'entrada' : 'entradas'} · ver QRs
-          </a>
-        ))}
-      </div>
-    )}
-  </div>
+const WaIcon: React.FC = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 2a8 8 0 1 1-4.1 14.9l-.3-.2-2.9.8.8-2.8-.2-.3A8 8 0 0 1 12 4zm-3.2 4.5c-.2 0-.5 0-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1.1 2.7c.1.2 1.9 3 4.7 4 .6.3 1.1.4 1.5.5.6.2 1.2.2 1.6.1.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2l-.5-.2-2-.9c-.3-.1-.5-.2-.7.1l-.9 1.1c-.2.2-.3.2-.6.1-.3-.1-1.2-.4-2.2-1.4-.8-.7-1.4-1.6-1.5-1.9-.2-.3 0-.4.1-.6l.5-.6c.2-.2.2-.3.3-.6.1-.2 0-.4 0-.6L9.3 6.9c-.2-.4-.4-.4-.5-.4z" />
+  </svg>
 );
 
 const PrintTicket: React.FC<{ entry: FiestaEntry; order: FiestaOrder }> = ({ entry, order }) => (
