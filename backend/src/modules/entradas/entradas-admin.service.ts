@@ -290,6 +290,15 @@ export class EntradasAdminService {
         ...(dto.ventaWebActiva !== undefined ? { ventaWebActiva: dto.ventaWebActiva } : {}),
         ...(dto.ventaWebDebug !== undefined ? { ventaWebDebug: dto.ventaWebDebug } : {}),
       },
+    }).then(async (created) => {
+      // Una sola publicada: si nace publicada, despublica las demás
+      if (created.ventaWebActiva) {
+        await this.prisma.entradaEvento.updateMany({
+          where: { id: { not: created.id }, ventaWebActiva: true },
+          data: { ventaWebActiva: false },
+        });
+      }
+      return created;
     });
   }
 
@@ -301,23 +310,43 @@ export class EntradasAdminService {
     if (!(ventanaHasta > ventanaDesde)) {
       throw new BadRequestException('La ventana de venta debe terminar después de empezar');
     }
-    return this.prisma.entradaEvento.update({
-      where: { id },
-      data: {
-        ...(dto.titulo !== undefined ? { titulo: dto.titulo.trim().slice(0, 32) } : {}),
-        ...(dto.precio !== undefined ? { precio: new Prisma.Decimal(dto.precio) } : {}),
-        ventanaDesde,
-        ventanaHasta,
-        ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
-        ...(dto.precioPuerta !== undefined ? { precioPuerta: new Prisma.Decimal(dto.precioPuerta) } : {}),
-        ...(dto.corteAnticipadaAt !== undefined ? { corteAnticipadaAt: dto.corteAnticipadaAt ? new Date(dto.corteAnticipadaAt) : null } : {}),
-        ...(dto.cupoMax !== undefined ? { cupoMax: dto.cupoMax } : {}),
-        ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion?.slice(0, 500) || null } : {}),
-        ...(dto.lugar !== undefined ? { lugar: dto.lugar?.slice(0, 120) || null } : {}),
-        ...(dto.ventaWebActiva !== undefined ? { ventaWebActiva: dto.ventaWebActiva } : {}),
-        ...(dto.ventaWebDebug !== undefined ? { ventaWebDebug: dto.ventaWebDebug } : {}),
-      },
-    });
+    const activoFinal = dto.activo ?? evento.activo;
+    const publicadoFinal = dto.ventaWebActiva ?? evento.ventaWebActiva;
+    // Publicado exige activo
+    if (publicadoFinal && !activoFinal) {
+      throw new BadRequestException({
+        code: 'PUBLICAR_REQUIERE_ACTIVO',
+        message: 'Para publicar la fiesta el evento debe estar activo',
+      });
+    }
+    // Apagar un evento lo despublica automáticamente
+    const data: Prisma.EntradaEventoUpdateInput = {
+      ...(dto.titulo !== undefined ? { titulo: dto.titulo.trim().slice(0, 32) } : {}),
+      ...(dto.precio !== undefined ? { precio: new Prisma.Decimal(dto.precio) } : {}),
+      ventanaDesde,
+      ventanaHasta,
+      ...(dto.activo !== undefined ? { activo: dto.activo } : {}),
+      ...(dto.activo === false ? { ventaWebActiva: false } : {}),
+      ...(dto.precioPuerta !== undefined ? { precioPuerta: new Prisma.Decimal(dto.precioPuerta) } : {}),
+      ...(dto.corteAnticipadaAt !== undefined ? { corteAnticipadaAt: dto.corteAnticipadaAt ? new Date(dto.corteAnticipadaAt) : null } : {}),
+      ...(dto.cupoMax !== undefined ? { cupoMax: dto.cupoMax } : {}),
+      ...(dto.descripcion !== undefined ? { descripcion: dto.descripcion?.slice(0, 500) || null } : {}),
+      ...(dto.lugar !== undefined ? { lugar: dto.lugar?.slice(0, 120) || null } : {}),
+      ...(dto.ventaWebActiva !== undefined ? { ventaWebActiva: dto.ventaWebActiva } : {}),
+      ...(dto.ventaWebDebug !== undefined ? { ventaWebDebug: dto.ventaWebDebug } : {}),
+    };
+    // Una sola publicada: al publicar una se despublican las demás (transacción)
+    if (dto.ventaWebActiva === true) {
+      const [_, updated] = await this.prisma.$transaction([
+        this.prisma.entradaEvento.updateMany({
+          where: { id: { not: id }, ventaWebActiva: true },
+          data: { ventaWebActiva: false },
+        }),
+        this.prisma.entradaEvento.update({ where: { id }, data }),
+      ]);
+      return updated;
+    }
+    return this.prisma.entradaEvento.update({ where: { id }, data });
   }
 
   async deleteEvento(id: string) {
