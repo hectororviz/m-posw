@@ -378,6 +378,7 @@ m-posw/
 ## Common Issues
 
 1. **Red Docker**: crear `shared_proxy` (`docker network create shared_proxy`).
+2. **Colisión de nombre `backend` en redes compartidas**: si el frontend de una instancia comparte red (ej. `caddy_net`) con otro stack que tenga un servicio `backend`, el `proxy_pass http://backend:3000/` del nginx puede resolver al contenedor equivocado → `/api/*` devuelve 404 de otra app. Fijar con alias único + `nginx-*.conf` propio montado en la instancia (ver `~/srv/mposw/soler`: alias `soler-backend`, `nginx-soler.conf`).
 2. **CORS**: `CORS_ORIGIN` debe coincidir exacto con la URL del frontend.
 3. **Webhooks MP no llegan**: endpoint público + `MP_WEBHOOK_SECRET` si el strict está activo.
 4. **QR no genera**: `externalStoreId`/`externalPosId` del usuario/caja (o usá OAuth). En terminales, vincular MP al `PosDevice` (si no → `MP_POS_NOT_LINKED`).
